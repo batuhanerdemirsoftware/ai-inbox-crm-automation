@@ -272,6 +272,9 @@ services:
   # End-to-end harness against the running stack (`make e2e`).
   e2e:
     profiles: [test]
+    build:
+      context: .
+      target: dev
     image: inbox-crm:dev
     networks: [backend]
     environment:
