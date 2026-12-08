@@ -199,3 +199,21 @@ def test_gemini_requires_a_key_and_factory_picks_provider() -> None:
         make_provider(OpsSettings(llm_provider="gemini", gemini_api_key="k")), GeminiProvider
     )
     assert estimate_tokens("abcd" * 10) >= 10
+
+
+def test_guard_points_removes_lookalike_and_bare_links() -> None:
+    site = "https://kestrel-labware.example"
+    points = [
+        "Reset it at https://kestrel-labware.example.evil.io/reset now.",
+        "Or use https://kestrel-labware.example@evil.io/ instead.",
+        "Or http://kestrel-labware.example/help over plain HTTP.",
+        "Also try evil.io/reset or www.evil.io today.",
+        "Our manuals are at https://kestrel-labware.example/manuals.",
+        "Write to sales@kestrel-labware.example any time.",
+    ]
+    clean, flags = guard_points(points, site)
+    joined = " ".join(clean)
+    assert "evil" not in joined and "http://kestrel" not in joined
+    assert "https://kestrel-labware.example/manuals." in joined
+    assert flags.count("removed a link that is not on our website") == 1  # de-duplicated
+    assert "dropped a sentence that contained personal data" in flags  # the e-mail one

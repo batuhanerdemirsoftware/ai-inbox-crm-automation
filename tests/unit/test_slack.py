@@ -135,3 +135,9 @@ def test_spam_has_nothing_to_approve_and_editor_is_prefilled() -> None:
     view = editor_view("apr_9", "x" * 5000)
     assert view["private_metadata"] == "apr_9"
     assert len(view["blocks"][0]["element"]["initial_value"]) == 3000
+
+
+def test_needs_review_card_cannot_be_approved_as_is() -> None:
+    t = triage(email(), MockProvider(), OPTS).model_copy(update={"category": "needs_review"})
+    _, blocks = approval_message("apr_2", t)
+    assert [e["action_id"] for e in blocks[-1]["elements"]] == ["edit", "reject"]

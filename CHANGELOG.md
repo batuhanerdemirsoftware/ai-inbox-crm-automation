@@ -13,6 +13,20 @@ All notable changes to this project are documented here. The format follows [Kee
 - Tests: unit, integration against PostgreSQL, workflow file checks, and an end-to-end harness that drives the real n8n with fault injection; triage eval on 21 synthetic e-mails.
 - CI: lint, types, workflow consistency, tests with coverage gate, eval reproduction, gitleaks, pip-audit, compose smoke test, end-to-end job.
 
+### Fixed after the independent review
+
+- The SMTP and Gmail send nodes retried inside the node, so a timeout after delivery could send a reply twice; send nodes no longer retry and a test enforces it.
+- A failure after a final decision (e.g. only the card update failed) re-opened the e-mail and asked for a second decision; it now becomes a manual dead letter and the e-mail stays as decided.
+- Dedupe could merge a contact linked only by a medium-confidence match through a chain of links, and a shared switchboard phone counted as high confidence; merge groups now use high-confidence links only, and a phone needs the same last name.
+- The 256 KB request limit made dedupe and spreadsheet import fail above a few hundred contacts or ~1,300 rows; the two bulk endpoints now accept 16 MB.
+- The reply link guard accepted lookalike hosts (`kestrel-labware.example.evil.io`, user-info tricks) and ignored bare domains; it now compares scheme and host exactly and removes bare domains.
+- The "write the reply yourself" placeholder could be approved and sent; the card hides Approve for those e-mails and the API refuses any reply that still contains it.
+- A resume call that reached n8n but lost its response was retried, got a 404 and re-opened the approval; that case now keeps the decision.
+- Undo left the merged e-mail in the primary's secondary e-mails; undo now restores them first, and the mock CRM, like HubSpot, treats secondary e-mails as taken.
+- Dead letters whose e-mail body was purged stayed `retrying` forever; they become `manual`. "Retry now" refuses e-mails that may already have been answered.
+- `REPLY_FROM`, `COMPANY_WEBSITE`, `MIN_CONFIDENCE`, `PAYLOAD_RETENTION_DAYS` and `CONSOLE_SECURE_COOKIE` could not be set from `.env`; the compose default Gemini model disagreed with the docs.
+- The n8n health check turned green while the first-start import was still running; the bootstrap now imports on a private port.
+
 ### Fixed during development
 
 - The e-mail subject reached the LLM unmasked; the eval's personal-data check caught it. Subject and body are now masked together.

@@ -19,8 +19,8 @@ A sales and support inbox for a fictional lab-equipment supplier, Kestrel Labwar
 - **Mask personal data before the LLM.** E-mail addresses, phone numbers, IBANs, card numbers and the sender's name are replaced with placeholders in the subject and body. The model never sees them; they are put back only where the draft needs them.
 - **Keep the CRM clean.** Contacts are upserted by e-mail, companies found by domain (free-mail senders get none), deals are created only for leads and keyed by the e-mail's Message-ID, and every e-mail and reply is logged as a note. A second delivery of the same e-mail changes nothing.
 - **A person approves every reply in Slack.** The card shows the extracted facts, the draft and anything to double-check (amounts, dates, removed links). Approve sends it, Edit opens a modal with the draft, Reject sends nothing and logs a note. Clicks are verified with Slack's request signature and an approver allow-list.
-- **Send at most once.** A send lock is taken before the mail node runs; a crash after that point is never retried automatically, it is flagged for a person instead.
-- **Failures are handled, not lost.** HTTP nodes retry with backoff; every failed execution lands in a central error workflow that records a dead letter, alerts `#ops-alerts` and re-drives the e-mail with exponential backoff until it succeeds or gives up.
+- **Send at most once.** A send lock is taken before the mail node runs, and the mail nodes themselves never retry; a failure after that point is never retried automatically, it is flagged for a person instead.
+- **Failures are handled, not lost.** HTTP nodes retry inside the node; every failed execution lands in a central error workflow that records a dead letter, alerts `#ops-alerts` and re-drives the e-mail with exponential backoff until it succeeds or gives up.
 - **Extra workflows:**
   - CRM duplicate clean-up: weekly dry-run report, on-demand merge with a before-image of every record, and one-click undo;
   - spreadsheet intake: a CSV or XLSX contact list is validated row by row (bad e-mails, duplicates, spreadsheet-formula injection, phone length) and only valid rows reach the CRM;
@@ -69,7 +69,7 @@ The workflows are built from [`scripts/build_workflows.py`](scripts/build_workfl
 
 ## Security and reliability decisions
 
-- **The LLM sees masked text only, and its answer is data.** Subject and body are masked together; the e-mail is fenced in the prompt and fence markers inside it are removed. The answer must parse into a schema that forbids unknown fields; an invalid answer is retried once, then the e-mail goes to a person. Reply sentences from the model are filtered: links not on the company website are removed, sentences that still contain personal data are dropped, and amounts or dates are flagged for the approver.
+- **The LLM sees masked text only, and its answer is data.** Subject and body are masked together; the e-mail is fenced in the prompt and fence markers inside it are removed. The answer must parse into a schema that forbids unknown fields; an invalid answer is retried once, then the e-mail goes to a person. Reply sentences from the model are filtered: links that are not on exactly the company website (same scheme and host, lookalike domains and bare domains included) are removed, sentences that still contain personal data are dropped, and amounts or dates are flagged for the approver.
 - **Nothing is sent without a person.** There is no auto-send path; the only route to the mail node goes through the Wait node, a verified approval and the send lock.
 - **Slack clicks are verified like Slack documents it:** HMAC-SHA256 over `v0:timestamp:body` with the signing secret, compared in constant time, 5-minute timestamp window, every signature accepted once (replay table), and only allow-listed user IDs may decide. Each decision is a single conditional update, so a double click or a second approver cannot decide twice.
 - **The resume URL never leaves the server side.** The Wait node's resume URL is stored by the ops API and called only on n8n's internal address after a verified decision; the Wait webhook also requires a header token. The ops API refuses to call any other host.
@@ -110,7 +110,7 @@ Each provider is a credential in n8n plus one setting; nothing in the workflows 
 
 | Check | Command | What it covers |
 |---|---|---|
-| Unit + integration | `make test` | 151 tests against a real PostgreSQL 17: masking, rules, triage with a scripted LLM, Slack signing, the ops API, console, DB role limits, both mocks; branch coverage gate 80% |
+| Unit + integration | `make test` | 158 tests against a real PostgreSQL 17: masking, rules, triage with a scripted LLM, Slack signing, the ops API, console, DB role limits, both mocks; branch coverage gate 80% |
 | End-to-end | `make e2e` | the real n8n with the exported workflows: lead → CRM → card → approve → reply; edit; reject; duplicate delivery; spam; PII; signed/replayed/forbidden clicks; CRM outage → dead letter → re-drive; spreadsheet import; dedupe dry run, merge and undo (11 scenarios) |
 | Lint + types | `make lint` | ruff, mypy `--strict`, and the workflow JSON matches its builder |
 | Eval | `make eval` | triage on the 21 synthetic e-mails ([eval/report.md](eval/report.md)) |
@@ -130,7 +130,9 @@ CI runs all of these plus a compose smoke test on every push ([.github/workflows
 - **Mailpit intake marks a message read when it fetches it.** If n8n crashes between fetching and claiming, that e-mail is skipped; the Gmail intake marks as read only after processing started.
 - **The approval wait is 72 hours.** After that the card is marked expired and nothing is sent; there is no reminder.
 - **One n8n instance.** No queue mode or worker scaling; executions waiting for approval live in n8n's database.
-- **Dedupe undo restores records, not history.** A merged contact comes back with its properties and its company and deal links but a new record ID; notes created on it before the merge stay on the primary.
+- **Dedupe undo restores records, not history.** A merged contact comes back with its properties and its company and deal links but a new record ID; notes created on it before the merge stay on the primary, and the primary keeps the merged ID in HubSpot's read-only `hs_merged_object_ids`. Undo puts the primary's secondary e-mails back first; on real HubSpot that may need its secondary-e-mail endpoint instead, which is not tested here.
+- **Dedupe merges only on strong evidence.** Automatic merges need the same e-mail, or the same phone and last name; a shared phone alone or the same name at a domain is listed for review. A merge whose confirmation step failed is not in the undo log; it is recorded as a dead letter for a person.
+- **A card is not updated when sending fails.** The e-mail is marked "needs manual check" and `#ops-alerts` gets the error, but the approval card keeps showing the decision as it was; clicking it again is refused because the approval is already decided.
 
 ## Project layout
 

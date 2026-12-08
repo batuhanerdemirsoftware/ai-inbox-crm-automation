@@ -24,15 +24,22 @@ SECURITY_HEADERS = {
 }
 
 
-def install_basics(app: FastAPI, max_body_bytes: int = 256 * 1024) -> None:
-    """Security headers on every response, and a hard request-body limit."""
+def install_basics(
+    app: FastAPI, max_body_bytes: int = 256 * 1024, large_bodies: dict[str, int] | None = None
+) -> None:
+    """Security headers on every response, and a hard request-body limit.
+
+    `large_bodies` raises the limit for named paths (bulk endpoints such as an import).
+    """
+    large = large_bodies or {}
 
     @app.middleware("http")
     async def basics(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         length = request.headers.get("content-length")
-        if length is not None and (not length.isdigit() or int(length) > max_body_bytes):
+        limit = large.get(request.url.path, max_body_bytes)
+        if length is not None and (not length.isdigit() or int(length) > limit):
             response = Response("request body too large", status_code=413)
         elif length is None and request.headers.get("transfer-encoding"):
             response = Response("Content-Length required", status_code=411)

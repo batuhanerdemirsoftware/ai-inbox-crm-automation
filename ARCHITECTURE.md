@@ -109,16 +109,16 @@ stateDiagram-v2
     abandoned --> [*]: a person decides (ops console)
 ```
 
-- **Inside a node:** every HTTP and mail node retries 4 times, 3 s apart (n8n's `retryOnFail`). Brief outages never leave the node.
+- **Inside a node:** every HTTP node retries 4 times, 3 s apart (n8n's `retryOnFail`). Brief outages never leave the node. The two mail-sending nodes do not retry: after a timeout the mail may already have gone out, so the failure goes to a person.
 - **Across executions:** a node that still fails stops the execution; n8n starts `90 Error handler`, which reports it to the ops API. If the execution belongs to an e-mail, the e-mail is marked `failed` and a dead letter is scheduled with exponential backoff; `91 Re-drive` picks up due ones each minute (row lock + status change in one statement, so two ticks cannot take the same one) and runs the e-mail again. The re-run is safe because every write is idempotent.
-- **What is never retried automatically:** a failure after the send lock was taken (the mail may have gone out), and failures of workflows that are not about one e-mail (dedupe, import, digest); both are listed in the console for a person.
+- **What is never retried automatically:** a failure after the send lock was taken (the mail may have gone out), a failure after the e-mail's outcome is already final (for example only the card update failed), and failures of workflows that are not about one e-mail (dedupe, import, digest); all are listed in the console for a person.
 - **Slack API errors** come back as HTTP 200 with `ok: false`; the workflows check `ok` and stop with Slack's error so they reach the same error path.
 
 ## Dedupe with undo
 
 ```mermaid
 flowchart LR
-    A["paged export<br/>contacts + associations"] --> B["ops: plan<br/>same e-mail (minus +tag) · same phone → high<br/>same name + domain → medium"]
+    A["paged export<br/>contacts + associations"] --> B["ops: plan<br/>same e-mail (minus +tag) · same phone + last name → high<br/>same phone only · same name + domain → medium"]
     B -->|dry run| R["report to #ops-alerts<br/>and console"]
     B -->|apply| S["store before-image of<br/>every record in each high group"]
     S --> M["HubSpot merge<br/>(primary = most fields filled, then oldest)"]
@@ -126,7 +126,7 @@ flowchart LR
     R -.->|"Undo (console)"| U["re-create merged contact from before-image<br/>re-link companies and deals<br/>restore primary's properties"]
 ```
 
-Medium-confidence groups are never merged automatically. The before-image is written before the first merge call, so undo works even if the apply run stops half way.
+Merge groups are built from high-confidence links only, so a medium link never pulls a contact into an automatic merge; medium groups are listed for review. Before-images are written when the apply run is planned, before any merge call, and each is marked applied once its merge is confirmed; a run that stops half way can still be undone for every merge it confirmed. Undo restores the primary (including its secondary e-mails) before re-creating the merged contact, so the e-mail is free again.
 
 ## Data model (ops schema)
 

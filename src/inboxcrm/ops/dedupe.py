@@ -1,10 +1,11 @@
 """Find duplicate CRM contacts and plan merges (pure logic; the workflow does the API calls).
 
-Two contacts are linked when they share a normalised e-mail (case and `+tag` ignored) or a
-normalised phone number (high confidence), or the same full name at the same e-mail domain
-(medium confidence). Linked contacts form a group; the record with the most filled fields
-(then the oldest) is kept as primary. By default only high-confidence groups are merged;
-medium ones are listed for a person to review.
+High-confidence links: the same normalised e-mail (case and `+tag` ignored), or the same
+normalised phone number *and* the same last name (a shared switchboard number alone does not
+make two people one). Medium-confidence links: the same phone alone, or the same full name at
+the same e-mail domain. Merge groups are built from high-confidence links only, so a medium
+link can never pull a contact into an automatic merge; medium groups are listed for a person
+to review. The record with the most filled fields (then the oldest) is kept as primary.
 """
 
 from __future__ import annotations
@@ -63,19 +64,33 @@ def _filled(props: dict[str, Any]) -> int:
     return sum(1 for k in COMPARED if props.get(k))
 
 
-def plan(contacts: list[dict[str, Any]]) -> list[DedupeGroup]:
-    """Group duplicate contacts. `contacts` are HubSpot API objects (`id`, `properties`)."""
-    parent: dict[str, str] = {}
+def _last(props: dict[str, Any]) -> str:
+    return re.sub(r"[^a-z]", "", str(props.get("lastname") or "").lower())
+
+
+def _components(ids: list[str], pairs: dict[frozenset[str], set[str]]) -> list[list[str]]:
+    parent = {i: i for i in ids}
 
     def find(x: str) -> str:
-        while parent.setdefault(x, x) != x:
+        while parent[x] != x:
             parent[x] = parent[parent[x]]
             x = parent[x]
         return x
 
-    edges: dict[frozenset[str], set[str]] = defaultdict(set)
-    by_key: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for pair in pairs:
+        a, b = sorted(pair)
+        parent[find(b)] = find(a)
+    members: dict[str, list[str]] = defaultdict(list)
+    for i in ids:
+        members[find(i)].append(i)
+    return [m for m in members.values() if len(m) > 1]
+
+
+def plan(contacts: list[dict[str, Any]]) -> list[DedupeGroup]:
+    """Group duplicate contacts. `contacts` are HubSpot API objects (`id`, `properties`)."""
     props_by_id = {str(c["id"]): dict(c.get("properties") or {}) for c in contacts}
+    ids = list(props_by_id)
+    by_key: dict[tuple[str, str], list[str]] = defaultdict(list)
     for cid, props in props_by_id.items():
         for kind, key in (
             ("same e-mail", email_key(props.get("email"))),
@@ -84,38 +99,59 @@ def plan(contacts: list[dict[str, Any]]) -> list[DedupeGroup]:
         ):
             if key:
                 by_key[(kind, key)].append(cid)
-    for (kind, _), ids in by_key.items():
-        for other in ids[1:]:
-            parent[find(other)] = find(ids[0])
-            edges[frozenset((ids[0], other))].add(kind)
+    high: dict[frozenset[str], set[str]] = defaultdict(set)
+    medium: dict[frozenset[str], set[str]] = defaultdict(set)
+    for (kind, _), members in by_key.items():
+        for i, a in enumerate(members):
+            for b in members[i + 1 :]:
+                pair = frozenset((a, b))
+                strong = kind == "same e-mail" or (
+                    kind == "same phone"
+                    and _last(props_by_id[a])
+                    and _last(props_by_id[a]) == _last(props_by_id[b])
+                )
+                (high if strong else medium)[pair].add(kind)
 
-    members: dict[str, list[str]] = defaultdict(list)
-    for cid in props_by_id:
-        members[find(cid)].append(cid)
+    edges: dict[frozenset[str], set[str]] = defaultdict(set)
+    for links in (high, medium):
+        for pair, kinds in links.items():
+            edges[pair] |= kinds
     groups: list[DedupeGroup] = []
-    for ids in members.values():
-        if len(ids) < 2:
+    merged_sets: list[set[str]] = []
+    for members in _components(ids, high):
+        merged_sets.append(set(members))
+        groups.append(_group(members, edges, "high", props_by_id))
+    for members in _components(ids, edges):
+        # A medium group is worth a look only if a medium link crosses high groups.
+        if any(set(members) <= m for m in merged_sets):
             continue
-        reasons = sorted({r for pair, rs in edges.items() if pair <= set(ids) for r in rs})
-        high = any(r in ("same e-mail", "same phone") for r in reasons)
-        ordered = sorted(
-            ids,
-            key=lambda i: (
-                -_filled(props_by_id[i]),
-                str(props_by_id[i].get("createdate") or ""),
-                int(i) if i.isdigit() else i,
-            ),
-        )
-        groups.append(
-            DedupeGroup(
-                primary_id=ordered[0],
-                secondary_ids=ordered[1:],
-                reasons=reasons,
-                confidence="high" if high else "medium",
-                records={i: {k: props_by_id[i].get(k) for k in COMPARED} for i in ordered},
-            )
-        )
+        groups.append(_group(members, edges, "medium", props_by_id))
     return sorted(groups, key=lambda g: (g.confidence != "high", g.primary_id))
+
+
+def _group(
+    ids: list[str],
+    edges: dict[frozenset[str], set[str]],
+    confidence: Confidence,
+    props_by_id: dict[str, dict[str, Any]],
+) -> DedupeGroup:
+    members = set(ids)
+    reasons = sorted({r for pair, rs in edges.items() if pair <= members for r in rs})
+    ordered = sorted(
+        ids,
+        key=lambda i: (
+            -_filled(props_by_id[i]),
+            str(props_by_id[i].get("createdate") or ""),
+            int(i) if i.isdigit() else i,
+        ),
+    )
+    return DedupeGroup(
+        primary_id=ordered[0],
+        secondary_ids=ordered[1:],
+        reasons=reasons,
+        confidence=confidence,
+        records={i: {k: props_by_id[i].get(k) for k in COMPARED} for i in ordered},
+    )
 
 
 def restorable(properties: dict[str, Any]) -> dict[str, Any]:

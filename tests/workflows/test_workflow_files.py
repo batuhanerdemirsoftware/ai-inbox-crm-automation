@@ -100,11 +100,22 @@ def test_secrets_only_in_credentials(name: str) -> None:
             assert node.get("credentials"), f"{node['name']} calls an API without a credential"
 
 
+def sends_mail(node: dict[str, Any]) -> bool:
+    """Tell whether a node delivers an e-mail (SMTP send, Gmail send or reply)."""
+    return node["type"] == "n8n-nodes-base.emailSend" or (
+        node["type"] == "n8n-nodes-base.gmail"
+        and node["parameters"].get("operation") in ("send", "reply")
+    )
+
+
 @pytest.mark.parametrize("name", WORKFLOWS)
 def test_retries_error_workflow_and_webhook_auth(name: str) -> None:
     wf = WORKFLOWS[name]
     for node in nodes(wf):
-        if node["type"] in ("n8n-nodes-base.httpRequest", "n8n-nodes-base.emailSend"):
+        if sends_mail(node):
+            # A retry after an ambiguous timeout could deliver the reply twice.
+            assert not node.get("retryOnFail"), f"{node['name']} must not retry"
+        elif node["type"] == "n8n-nodes-base.httpRequest":
             assert node.get("retryOnFail") is True and node.get("maxTries", 0) >= 3, node["name"]
         if node["type"] == "n8n-nodes-base.webhook":
             assert node["parameters"]["authentication"] == "headerAuth"

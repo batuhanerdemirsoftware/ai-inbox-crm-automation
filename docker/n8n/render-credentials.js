@@ -1,6 +1,6 @@
 // Writes the demo credentials (mock services) as an n8n import file, from environment
-// variables, to the path given as argv[2]. Runs once at bootstrap; the file lives in tmpfs
-// and is deleted right after `n8n import:credentials` has encrypted it into the database.
+// variables, to the path given as argv[2]. Runs once at bootstrap; the file is a mktemp file
+// that is deleted right after `n8n import:credentials` has encrypted it into the database.
 "use strict";
 const fs = require("fs");
 

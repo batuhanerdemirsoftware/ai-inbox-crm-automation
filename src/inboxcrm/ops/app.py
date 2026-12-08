@@ -43,7 +43,9 @@ def create_app(
         provider=provider or make_provider(s),
         n8n=n8n or N8nClient(s.n8n_internal_url, s.n8n_webhook_token.get_secret_value()),
     )
-    install_basics(app)
+    # Bulk endpoints: a full CRM contact export (dedupe) and a 5,000-row spreadsheet.
+    bulk = 16 * 1024 * 1024
+    install_basics(app, large_bodies={"/v1/dedupe/plan": bulk, "/v1/imports/validate": bulk})
     app.add_middleware(
         SessionMiddleware,
         secret_key=s.session_secret.get_secret_value(),

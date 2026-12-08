@@ -839,10 +839,7 @@
           "id": "smtpMailpit00001",
           "name": "Outbound SMTP (Mailpit)"
         }
-      },
-      "retryOnFail": true,
-      "maxTries": 4,
-      "waitBetweenTries": 3000
+      }
     },
     {
       "parameters": {
@@ -868,10 +865,7 @@
           "id": "gmailAccount0001",
           "name": "Gmail account (not connected)"
         }
-      },
-      "retryOnFail": true,
-      "maxTries": 4,
-      "waitBetweenTries": 3000
+      }
     },
     {
       "parameters": {

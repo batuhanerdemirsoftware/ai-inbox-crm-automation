@@ -163,7 +163,13 @@ class CrmStore:
         query = select(objects.c.id).where(
             objects.c.type == "contacts",
             objects.c.archived.is_(False),
-            func.lower(objects.c.properties["email"].astext) == email.lower(),
+            # Like HubSpot: an e-mail is taken if it is a contact's primary *or* secondary one.
+            or_(
+                func.lower(objects.c.properties["email"].astext) == email.lower(),
+                func.lower(
+                    func.concat(";", objects.c.properties["hs_additional_emails"].astext, ";")
+                ).contains(f";{email.lower()};"),
+            ),
         )
         if exclude is not None:
             query = query.where(objects.c.id != exclude)

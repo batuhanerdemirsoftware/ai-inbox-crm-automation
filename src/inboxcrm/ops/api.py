@@ -22,7 +22,7 @@ from inboxcrm.logging import get_logger
 from inboxcrm.ops import messages as msg
 from inboxcrm.ops.csv_intake import validate_rows
 from inboxcrm.ops.dedupe import COMPARED, plan, restorable
-from inboxcrm.ops.n8n import N8nClient, N8nError
+from inboxcrm.ops.n8n import AlreadyResumedError, N8nClient, N8nError
 from inboxcrm.ops.slack import (
     SignatureError,
     approval_message,
@@ -32,6 +32,7 @@ from inboxcrm.ops.slack import (
     verify,
 )
 from inboxcrm.ops.store import Store
+from inboxcrm.ops.triage.drafts import STUB
 from inboxcrm.ops.triage.llm.base import Provider
 from inboxcrm.ops.triage.pipeline import TriageOptions, mask_email, triage
 from inboxcrm.ops.triage.prompt import build_prompt
@@ -381,6 +382,10 @@ async def slack_interactions(
             return JSONResponse({"error": "editor unavailable"}, status_code=503)
         return JSONResponse({})
     status = {"approve": "approved", "reject": "rejected", "submit_edit": "edited"}[action.action]
+    final_text = action.text if status == "edited" else approval["draft_body"]
+    if status != "rejected" and STUB in (final_text or ""):
+        # The "needs a person" placeholder must be replaced before anything is sent.
+        return JSONResponse({"error": "write_the_reply_first"}, status_code=422)
     final = (
         action.text
         if status == "edited"
@@ -402,6 +407,9 @@ async def slack_interactions(
                 "decided_by_name": action.user_name or action.user_id,
             },
         )
+    except AlreadyResumedError:
+        # An earlier attempt got through; the decision stands and the workflow carries on.
+        log.warning("approval.resume_ambiguous")
     except N8nError:
         svc.store.reopen(action.approval_id)
         return JSONResponse({"error": "workflow unavailable, try again"}, status_code=503)
@@ -511,6 +519,11 @@ def undo_plan(run_id: int, svc: Svc) -> dict[str, Any]:
         assoc = merged.get("associations") or {}
         before = restorable(row["primary_before"].get("properties") or {})
         cleared = {k: "" for k in COMPARED if k not in before}  # filled in by the merge
+        # The merge added the other contact's e-mail as a secondary one; put the list back.
+        extra = str(
+            (row["primary_before"].get("properties") or {}).get("hs_additional_emails") or ""
+        )
+        before["hs_additional_emails"] = extra
         items.append(
             {
                 "undo_id": row["id"],

@@ -623,7 +623,8 @@ def process_email() -> Workflow:
         },
         (23, 2),
         SMTP_CRED,
-        **RETRY,
+        # No in-node retry on the two send nodes: a retry after a timeout could send twice.
+        # A failure here reaches the error handler, which flags the e-mail for a person.
     )
     gmail_send = wf.add(
         "Reply in Gmail thread",
@@ -639,7 +640,6 @@ def process_email() -> Workflow:
         },
         (23, 0),
         GMAIL_CRED,
-        **RETRY,
     )
     log_out = wf.add(
         "Log reply in CRM",
@@ -1193,10 +1193,12 @@ def undo() -> Workflow:
         "Re-create merged contact",
         "POST",
         "/crm/v3/objects/contacts",
-        (4, 1),
-        body="{ properties: $json.merged_properties, associations: $json.company_ids.map(id =>"
+        (5, 1),
+        body="{ properties: $('One item per merge').item.json.merged_properties, associations: "
+        "$('One item per merge').item.json.company_ids.map(id =>"
         " ({ to: { id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', "
-        "associationTypeId: 279 }] })).concat($json.deal_ids.map(id => ({ to: { id }, types: "
+        "associationTypeId: 279 }] })).concat($('One item per merge').item.json.deal_ids.map("
+        "id => ({ to: { id }, types: "
         "[{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 4 }] }))) }",
     )
     restore = crm(
@@ -1204,7 +1206,7 @@ def undo() -> Workflow:
         "Restore primary contact",
         "PATCH",
         "/crm/v3/objects/contacts/{{ $('One item per merge').item.json.primary_id }}",
-        (5, 1),
+        (4, 1),
         body="{ properties: $('One item per merge').item.json.primary_properties }",
     )
     mark = ops(
@@ -1235,7 +1237,9 @@ def undo() -> Workflow:
         (8, 1),
         executeOnce=True,
     )
-    wf.chain(hook, cfg, plan, split, recreate, restore, mark, close, tell)
+    # Restore the primary first: it drops the merged e-mail from its additional e-mails,
+    # so re-creating the merged contact with that e-mail does not conflict.
+    wf.chain(hook, cfg, plan, split, restore, recreate, mark, close, tell)
     return wf
 
 

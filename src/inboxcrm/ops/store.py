@@ -300,11 +300,13 @@ class Store:
             msg = None
             if execution_id:
                 msg = conn.execute(
-                    select(messages.c.message_id, messages.c.send_locked_at).where(
-                        messages.c.execution_id == execution_id
-                    )
+                    select(
+                        messages.c.message_id, messages.c.send_locked_at, messages.c.status
+                    ).where(messages.c.execution_id == execution_id)
                 ).first()
-            if msg is None:
+            # Not about one e-mail, or about one whose outcome is already final (e.g. only the
+            # card update failed): a person looks at it; the e-mail is never re-processed.
+            if msg is None or msg.status in FINAL_STATUSES:
                 row = conn.execute(
                     insert(dead_letters)
                     .values(
@@ -312,6 +314,7 @@ class Store:
                         node=node,
                         error=error,
                         execution_id=execution_id,
+                        message_id=msg.message_id if msg else None,
                         status="manual",
                     )
                     .returning(dead_letters)
@@ -392,6 +395,13 @@ class Store:
                     )
                 ).all()
             )
+            gone = [r.id for r in rows if not payloads.get(r.message_id)]
+            if gone:  # the stored e-mail was purged (retention): nothing left to re-run
+                conn.execute(
+                    update(dead_letters)
+                    .where(dead_letters.c.id.in_(gone))
+                    .values(status="manual", next_attempt_at=None, updated_at=now())
+                )
         return [
             {"id": r.id, "attempt": r.attempts, "email": payloads.get(r.message_id)}
             for r in rows
@@ -406,7 +416,13 @@ class Store:
                 .where(
                     dead_letters.c.id == dead_letter_id,
                     dead_letters.c.status.in_(("pending", "abandoned")),
-                    dead_letters.c.message_id.is_not(None),
+                    dead_letters.c.message_id.in_(
+                        # never re-drive an e-mail whose reply may already have gone out
+                        select(messages.c.message_id).where(
+                            messages.c.send_locked_at.is_(None),
+                            messages.c.status.not_in(FINAL_STATUSES),
+                        )
+                    ),
                 )
                 .values(status="pending", next_attempt_at=now(), updated_at=now())
                 .returning(dead_letters.c.id)

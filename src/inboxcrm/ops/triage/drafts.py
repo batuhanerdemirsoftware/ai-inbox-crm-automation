@@ -8,11 +8,28 @@ the approver checks them. Nothing is ever sent without a person approving it.
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 
 from inboxcrm.ops.triage.masking import PLACEHOLDER_RE, contains_pii
 from inboxcrm.ops.triage.schema import Draft, InvoiceInfo
 
 _URL = re.compile(r"https?://[^\s)>\]]+", re.I)
+# Bare domains such as "evil.io/reset" or "www.evil.io": a link the mail client will render.
+_BARE = re.compile(r"(?<![@\w.-])(?:www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/[^\s)>\]]*)?", re.I)
+STUB = "[Write the reply here.]"
+
+
+def _ours(url: str, website: str) -> bool:
+    """Tell whether a link is on exactly our site (same scheme and host, no user info)."""
+    ours, theirs = urlsplit(website), urlsplit(url.rstrip(".,;:!?"))
+    return (
+        theirs.scheme.lower() == ours.scheme.lower()
+        and "@" not in theirs.netloc
+        and (theirs.hostname or "") == (ours.hostname or "").lower()
+        and theirs.port == ours.port
+    )
+
+
 _MONEY = re.compile(r"(?:€|\$|£|\b(?:EUR|USD|GBP))\s?\d|\d\s?(?:€|\$|£|\b(?:EUR|USD|GBP))")
 _DATE = re.compile(r"\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4}|tomorrow|next week)\b", re.I)
 SIGNATURE = "Best regards,\nKestrel Labware Customer Team\n{website}"
@@ -25,8 +42,13 @@ def guard_points(points: list[str], website: str) -> tuple[list[str], list[str]]
     for point in points:
         sentence = PLACEHOLDER_RE.sub("", point)
         for url in _URL.findall(sentence):
-            if not url.startswith(website):
+            if not _ours(url, website):
                 sentence = sentence.replace(url, "").strip()
+                flags.append("removed a link that is not on our website")
+        host = (urlsplit(website).hostname or "").lower()
+        for bare in _BARE.findall(_URL.sub("", sentence)):
+            if bare.lower().split("/")[0].removeprefix("www.") != host:
+                sentence = sentence.replace(bare, "").strip()
                 flags.append("removed a link that is not on our website")
         if _MONEY.search(sentence):
             flags.append("mentions an amount: check it before sending")
@@ -62,7 +84,7 @@ def compose(
             "It has been forwarded to our accounts payable team for review.",
         ]
     elif category == "needs_review":
-        sentences = ["Thank you for your message. [Write the reply here.]"]
+        sentences = [f"Thank you for your message. {STUB}"]
         flags = ["the assistant could not classify this e-mail: write the reply yourself"]
     elif not sentences:
         sentences = ["Thank you for your message. We will get back to you shortly."]

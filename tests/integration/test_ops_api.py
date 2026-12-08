@@ -333,3 +333,56 @@ def test_import_validate_and_finish(ops: TestClient) -> None:
         ).status_code
         == 404
     )
+
+
+def test_failure_after_a_final_decision_does_not_reopen_the_email(
+    ops: TestClient, owner_engine: Engine
+) -> None:
+    card = until_card(ops)
+    ops.post(
+        "/v1/approvals/outcome", json={"approval_id": card["approval_id"], "outcome": "rejected"}
+    )
+    out = ops.post(
+        "/v1/dead-letters",
+        json={
+            "workflow": "w",
+            "node": "Update card",
+            "error": "message_not_found",
+            "execution_id": "1",
+        },
+    ).json()
+    assert out["status"] == "manual"
+    with owner_engine.connect() as conn:
+        msg = conn.execute(text("SELECT status FROM ops.messages")).scalar_one()
+    assert msg == "rejected"
+
+
+def test_the_write_it_yourself_placeholder_is_never_sent(
+    ops: TestClient, owner_engine: Engine, n8n: FakeN8n
+) -> None:
+    from inboxcrm.ops.triage.drafts import STUB
+
+    card = until_card(ops)
+    with owner_engine.begin() as conn:
+        conn.execute(
+            text("UPDATE ops.approvals SET draft_body = :b"), {"b": f"Hello,\n\n{STUB}\n\nBye"}
+        )
+    assert click(ops, card["approval_id"]).status_code == 422
+    assert click(ops, card["approval_id"], view_text=f"Hi {STUB}").status_code == 422
+    assert not [c for c in n8n.calls if "webhook-waiting" in c[0]]
+    assert click(ops, card["approval_id"], view_text="Hello, all fixed.").status_code == 200
+
+
+def test_body_limits_allow_bulk_endpoints_only(ops: TestClient) -> None:
+    big = {"email": {**payload(), "text": "x" * 300_000}}
+    assert ops.post("/v1/triage", json=big).status_code == 413
+    rows = [
+        {
+            "Email": f"person{i}@lab{i % 50}.example",
+            "First name": "Pat",
+            "Company": "Lab (fictional)",
+        }
+        for i in range(5000)
+    ]
+    out = ops.post("/v1/imports/validate", json={"filename": "big.csv", "rows": rows})
+    assert out.status_code == 200 and len(out.json()["valid"]) == 5000

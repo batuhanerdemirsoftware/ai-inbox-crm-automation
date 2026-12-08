@@ -109,14 +109,14 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ { properties: $json.merged_properties, associations: $json.company_ids.map(id => ({ to: { id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 279 }] })).concat($json.deal_ids.map(id => ({ to: { id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 4 }] }))) } }}"
+        "jsonBody": "={{ { properties: $('One item per merge').item.json.merged_properties, associations: $('One item per merge').item.json.company_ids.map(id => ({ to: { id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 279 }] })).concat($('One item per merge').item.json.deal_ids.map(id => ({ to: { id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 4 }] }))) } }}"
       },
       "id": "af3083cd-67e1-5190-bc9a-63f7c78c059a",
       "name": "Re-create merged contact",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        960,
+        1200,
         200
       ],
       "credentials": {
@@ -147,7 +147,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1200,
+        960,
         200
       ],
       "credentials": {
@@ -294,17 +294,6 @@
       "main": [
         [
           {
-            "node": "Re-create merged contact",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Re-create merged contact": {
-      "main": [
-        [
-          {
             "node": "Restore primary contact",
             "type": "main",
             "index": 0
@@ -313,6 +302,17 @@
       ]
     },
     "Restore primary contact": {
+      "main": [
+        [
+          {
+            "node": "Re-create merged contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Re-create merged contact": {
       "main": [
         [
           {

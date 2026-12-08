@@ -191,13 +191,19 @@ def approval_message(approval_id: str, t: TriageResult) -> tuple[str, list[dict[
             "type": "actions",
             "block_id": f"approval:{approval_id}",
             "elements": [
-                {
-                    "type": "button",
-                    "action_id": "approve",
-                    "style": "primary",
-                    "text": {"type": "plain_text", "text": "Approve & send"},
-                    "value": approval_id,
-                },
+                *(
+                    []
+                    if t.category == "needs_review"  # nothing to approve: a person writes it
+                    else [
+                        {
+                            "type": "button",
+                            "action_id": "approve",
+                            "style": "primary",
+                            "text": {"type": "plain_text", "text": "Approve & send"},
+                            "value": approval_id,
+                        }
+                    ]
+                ),
                 {
                     "type": "button",
                     "action_id": "edit",

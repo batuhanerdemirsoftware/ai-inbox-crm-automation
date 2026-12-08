@@ -161,3 +161,66 @@ def test_mrkdwn_renders_safely() -> None:
     assert "@Alex" in html and "<script>" not in html
     assert "<blockquote" in str(render("> quoted"))
     assert "<pre" in str(render("```x```"))
+
+
+def _contact(cid: str, **props: str) -> dict[str, object]:
+    return {"id": cid, "properties": props}
+
+
+def test_dedupe_never_merges_through_a_medium_link() -> None:
+    contacts = [
+        # A and B: same name at the same domain only (medium) ...
+        _contact("1", firstname="Ana", lastname="Pires", email="ana@lab.example"),
+        _contact("2", firstname="Ana", lastname="Pires", email="a.pires@lab.example"),
+        # ... B and C: same e-mail apart from a +tag (high).
+        _contact("3", firstname="A.", lastname="Pires", email="a.pires+x@lab.example"),
+        # Two people behind one switchboard number: medium, never merged.
+        _contact(
+            "4",
+            firstname="Jo",
+            lastname="Berg",
+            email="jo@clinic.example",
+            phone="+49 40 5550 0100",
+        ),
+        _contact(
+            "5",
+            firstname="Kim",
+            lastname="Lund",
+            email="kim@clinic.example",
+            phone="+49 40 5550 0100",
+        ),
+    ]
+    groups = plan(contacts)
+    high = [g for g in groups if g.confidence == "high"]
+    assert [sorted([g.primary_id, *g.secondary_ids]) for g in high] == [["2", "3"]]
+    medium = [sorted([g.primary_id, *g.secondary_ids]) for g in groups if g.confidence == "medium"]
+    assert ["1", "2", "3"] in medium and ["4", "5"] in medium
+
+
+def test_n8n_client_treats_404_after_a_lost_response_as_already_resumed() -> None:
+    from inboxcrm.ops.n8n import AlreadyResumedError
+
+    seen: list[int] = []
+
+    def flaky(request: httpx.Request) -> httpx.Response:
+        seen.append(1)
+        if len(seen) == 1:
+            raise httpx.ReadTimeout("no answer")  # n8n may have resumed already
+        return httpx.Response(404)
+
+    client, _ = _client(httpx.MockTransport(flaky))
+    with pytest.raises(AlreadyResumedError):
+        client.resume("http://n8n:5678/webhook-waiting/7?signature=x", {})
+
+    calls: list[int] = []
+
+    def refused(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        if len(calls) == 1:
+            raise httpx.ConnectError("down")  # never reached n8n
+        return httpx.Response(404)
+
+    client, _ = _client(httpx.MockTransport(refused))
+    with pytest.raises(N8nError) as err:
+        client.resume("http://n8n:5678/webhook-waiting/7?signature=x", {})
+    assert not isinstance(err.value, AlreadyResumedError)

@@ -22,6 +22,10 @@ class N8nError(Exception):
     """n8n could not be reached or refused the call."""
 
 
+class AlreadyResumedError(N8nError):
+    """The waiting execution is gone: an earlier attempt of this call already resumed it."""
+
+
 class N8nClient:
     """Small client with retries for the two kinds of calls the ops API makes."""
 
@@ -43,15 +47,19 @@ class N8nClient:
         return url.startswith(prefix) and ".." not in url and "@" not in url
 
     def _post(self, url: str, payload: dict[str, Any], attempts: int = 3) -> None:
+        sent = False  # an attempt may have reached n8n even though we saw no response
         for attempt in range(1, attempts + 1):
             try:
                 response = self._client.post(url, json=payload, headers={TOKEN_HEADER: self._token})
             except httpx.HTTPError as exc:
                 log.warning("n8n.transport_error", attempt=attempt, error=type(exc).__name__)
+                sent = sent or not isinstance(exc, httpx.ConnectError)
             else:
                 if response.status_code < 300:
                     return
                 log.warning("n8n.http_error", attempt=attempt, status=response.status_code)
+                if sent and response.status_code in (404, 409) and "/webhook-waiting/" in url:
+                    raise AlreadyResumedError(f"n8n call failed: {url.split('?')[0]}")
                 if response.status_code < 500 and response.status_code != 429:
                     break
             if attempt < attempts:
