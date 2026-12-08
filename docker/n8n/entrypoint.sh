@@ -17,8 +17,8 @@ export N8N_INSTANCE_OWNER_PASSWORD_HASH
 unset N8N_OWNER_PASSWORD
 
 ready() {
-  node -e 'require("http").get("http://127.0.0.1:5678/healthz/readiness",
-    r => process.exit(r.statusCode === 200 ? 0 : 1)).on("error", () => process.exit(1))'
+  node -e 'require("http").get("http://127.0.0.1:" + process.argv[1] + "/healthz/readiness",
+    r => process.exit(r.statusCode === 200 ? 0 : 1)).on("error", () => process.exit(1))' "$1"
 }
 
 import_all() {
@@ -46,12 +46,13 @@ import_all() {
 MARKER=/home/node/.n8n/.bootstrapped
 mode=${N8N_BOOTSTRAP:-first-run}
 if [ "$mode" = always ] || { [ "$mode" = first-run ] && [ ! -f "$MARKER" ]; }; then
-  # n8n initialises its database and encryption key on its first start, so start it once,
-  # import while it runs, then restart it in the foreground.
-  n8n start &
+  # n8n initialises its database and encryption key on its first start, so start it once
+  # on a private port (the container's health check watches 5678, so it stays unhealthy
+  # until the import is done), import while it runs, then restart it in the foreground.
+  N8N_PORT=5690 n8n start &
   pid=$!
   i=0
-  until ready; do
+  until ready 5690; do
     i=$((i + 1)); [ "$i" -gt 120 ] && { echo "n8n did not become ready" >&2; exit 1; }
     sleep 1
   done
