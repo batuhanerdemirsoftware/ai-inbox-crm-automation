@@ -1,0 +1,219 @@
+{
+  "id": "wfOpenEditor0001",
+  "name": "Slack · Open reply editor",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "open-reply-editor",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "80e25fe0-a59e-5112-84aa-d3a7cbcf7b06",
+      "name": "Edit clicked",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "webhookToken0001",
+          "name": "Inbound webhook token"
+        }
+      },
+      "webhookId": "844d0d83-71ad-585d-a2c0-9ae319c090d1"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://ops:8000/v1/config",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "2cff7929-ca09-59ca-bdfc-943dcc7b7eac",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load settings').first().json.chat_base_url }}/views.open",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "slackApi",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { trigger_id: $('Edit clicked').first().json.body.trigger_id, view: $('Edit clicked').first().json.body.view } }}"
+      },
+      "id": "b12b4cbd-a884-5162-aecc-f164fa5f186b",
+      "name": "Open modal (views.open)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        200
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slackMock0000001",
+          "name": "Slack (mock chat)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2fa17e98-4ed5-5c2c-a07b-c7ae480934c8",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "815e5a69-674d-5743-8652-6770cefc3833",
+      "name": "Modal: Slack ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "=Slack API error: {{ $json.error }}"
+      },
+      "id": "f070b80e-f6f2-5e37-8d05-f3898e78c483",
+      "name": "Modal: Slack error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        960,
+        400
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "8c407ee1-219f-5698-8f32-a177a3d2c976",
+      "name": "Editor open",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        960,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Modal: Slack ok?": {
+      "main": [
+        [
+          {
+            "node": "Editor open",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Modal: Slack error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit clicked": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Open modal (views.open)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open modal (views.open)": {
+      "main": [
+        [
+          {
+            "node": "Modal: Slack ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "wfErrorHandler01"
+  },
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "description": "Called by the ops API after a verified 'Edit' click: opens the modal with the draft.",
+    "labels": [
+      "slack"
+    ],
+    "manualActivation": false,
+    "publishOrder": 3
+  }
+}

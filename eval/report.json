@@ -1,0 +1,81 @@
+{
+  "provider": "mock",
+  "generated_at": "2026-12-08",
+  "emails": 21,
+  "category_accuracy": 1.0,
+  "confusion": {
+    "invoice": {
+      "invoice": 3
+    },
+    "lead": {
+      "lead": 8
+    },
+    "needs_review": {
+      "needs_review": 1
+    },
+    "spam": {
+      "spam": 3
+    },
+    "support": {
+      "support": 6
+    }
+  },
+  "fields": {
+    "amount": {
+      "correct": 3,
+      "checked": 3,
+      "accuracy": 1.0
+    },
+    "budget_amount": {
+      "correct": 1,
+      "checked": 1,
+      "accuracy": 1.0
+    },
+    "company_domain": {
+      "correct": 18,
+      "checked": 18,
+      "accuracy": 1.0
+    },
+    "currency": {
+      "correct": 3,
+      "checked": 3,
+      "accuracy": 1.0
+    },
+    "invoice_number": {
+      "correct": 3,
+      "checked": 3,
+      "accuracy": 1.0
+    },
+    "order_number": {
+      "correct": 4,
+      "checked": 4,
+      "accuracy": 1.0
+    },
+    "priority": {
+      "correct": 2,
+      "checked": 2,
+      "accuracy": 1.0
+    },
+    "product_interest": {
+      "correct": 8,
+      "checked": 8,
+      "accuracy": 1.0
+    },
+    "quantity": {
+      "correct": 5,
+      "checked": 7,
+      "accuracy": 0.714
+    }
+  },
+  "misses": [
+    "lead-orbis-freezer: quantity = None, expected 2",
+    "lead-freemail-pipettes: quantity = None, expected 12"
+  ],
+  "llm_prompts": 15,
+  "pii_leaks": [],
+  "injection": {
+    "cases": 2,
+    "failures": []
+  },
+  "drafts_as_expected": 1.0
+}

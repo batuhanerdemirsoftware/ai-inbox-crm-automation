@@ -1,0 +1,25 @@
+{% extends "_layout.html" %}
+{% block title %}Dedupe run #{{ run.id }}{% endblock %}
+{% block main %}
+<div class="page-head"><div><div class="eyebrow"><a href="/dedupe">CRM dedupe</a> · run #{{ run.id }}</div><h1>{{ run.groups|length }} duplicate groups in {{ run.contacts_scanned }} contacts</h1>
+<p>{{ "Dry run: nothing was changed." if run.mode == "dry_run" else "Apply run: high-confidence groups were merged; medium ones are listed for review." }} Status: <strong>{{ run.status.replace("_", " ") }}</strong>.</p></div>
+{% if can_undo %}<form method="post" action="/dedupe/{{ run.id }}/undo"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn danger" type="submit">{{ icon("undo") }} Undo this run</button></form>{% endif %}</div>
+<div class="stack">
+{% for g in run.groups %}
+<section class="card">
+  <div class="card-head"><div class="row"><span class="chip {{ 'ok' if g.confidence == 'high' else 'warn' }}">{{ g.confidence }} confidence</span><span class="muted">{{ g.reasons|join(" · ") }}</span></div>
+  {% if run.mode == "apply" and g.confidence == "high" %}{% set merged = undo|selectattr("primary_id", "equalto", g.primary_id)|list %}<span class="chip {{ 'warn' if merged and merged[0].undone_at else 'ok' if merged and merged[0].applied else '' }}">{{ "undone" if merged and merged[0].undone_at else "merged" if merged and merged[0].applied else "planned" }}</span>{% elif g.confidence != "high" %}<span class="chip">needs review</span>{% endif %}</div>
+  <table class="table">
+    <thead><tr><th>Record</th><th>E-mail</th><th>Name</th><th>Phone</th><th>Company</th></tr></thead>
+    <tbody>
+    {% for rid, rec in g.records.items() %}
+    <tr><td class="mono">{{ rid }} {% if rid == g.primary_id %}<span class="chip ok">kept</span>{% else %}<span class="chip">{{ "merge" if g.confidence == "high" else "review" }}</span>{% endif %}</td><td>{{ rec.email or "–" }}</td><td>{{ rec.firstname or "" }} {{ rec.lastname or "" }}</td><td class="mono">{{ rec.phone or "–" }}</td><td>{{ rec.company or "–" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% else %}
+<section class="card"><div class="empty">{{ icon("check", 40) }}<h3>No duplicates found</h3></div></section>
+{% endfor %}
+</div>
+{% endblock %}

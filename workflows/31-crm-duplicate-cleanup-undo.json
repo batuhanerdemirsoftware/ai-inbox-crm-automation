@@ -1,0 +1,366 @@
+{
+  "id": "wfCrmDedupeUndo1",
+  "name": "CRM · Undo duplicate clean-up",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "crm-dedupe-undo",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "1cd5cd5b-0a0a-542e-87a8-96a4c89936db",
+      "name": "Undo requested",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "webhookToken0001",
+          "name": "Inbound webhook token"
+        }
+      },
+      "webhookId": "50ad4fef-01d5-5061-83bf-3ccb0aba6ad0"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://ops:8000/v1/config",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "41fec540-104e-550c-b5ee-ab8df14df051",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=http://ops:8000/v1/dedupe/undo-plan?run_id={{ $('Undo requested').first().json.body.run_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "d6a295a7-eb4a-5c2c-a21c-40fc730d16fa",
+      "name": "Load undo plan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "items",
+        "options": {}
+      },
+      "id": "330c4452-4bd5-5847-a08f-806cd1924df1",
+      "name": "One item per merge",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        720,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load settings').first().json.crm_base_url }}/crm/v3/objects/contacts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { properties: $json.merged_properties, associations: $json.company_ids.map(id => ({ to: { id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 279 }] })).concat($json.deal_ids.map(id => ({ to: { id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 4 }] }))) } }}"
+      },
+      "id": "af3083cd-67e1-5190-bc9a-63f7c78c059a",
+      "name": "Re-create merged contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        200
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "hubspotMock00001",
+          "name": "HubSpot (mock CRM)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $('Load settings').first().json.crm_base_url }}/crm/v3/objects/contacts/{{ $('One item per merge').item.json.primary_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { properties: $('One item per merge').item.json.primary_properties } }}"
+      },
+      "id": "976b5ad9-7ce9-54e4-9b0a-338c4a61d10b",
+      "name": "Restore primary contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        200
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "hubspotMock00001",
+          "name": "HubSpot (mock CRM)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/dedupe/undone",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { undo_id: $('One item per merge').item.json.undo_id, restored_id: $('Re-create merged contact').item.json.id } }}"
+      },
+      "id": "a6621ad8-a633-5e39-8234-4e296bc49ed3",
+      "name": "Mark undone",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/dedupe/finish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { run_id: $('Undo requested').first().json.body.run_id, status: 'undone' } }}"
+      },
+      "id": "17d8bf20-502f-59cf-9294-772c7ac0d708",
+      "name": "Close run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load settings').first().json.chat_base_url }}/chat.postMessage",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "slackApi",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { channel: $('Load settings').first().json.alerts_channel, text: 'Dedupe run #' + $('Undo requested').first().json.body.run_id + ' undone: ' + $('One item per merge').all().length + ' contacts restored.' } }}"
+      },
+      "id": "f593611b-34cb-5da3-aebe-22432cb11e24",
+      "name": "Tell #ops-alerts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        200
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slackMock0000001",
+          "name": "Slack (mock chat)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000,
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Undo requested": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Load undo plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load undo plan": {
+      "main": [
+        [
+          {
+            "node": "One item per merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per merge": {
+      "main": [
+        [
+          {
+            "node": "Re-create merged contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Re-create merged contact": {
+      "main": [
+        [
+          {
+            "node": "Restore primary contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore primary contact": {
+      "main": [
+        [
+          {
+            "node": "Mark undone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark undone": {
+      "main": [
+        [
+          {
+            "node": "Close run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Close run": {
+      "main": [
+        [
+          {
+            "node": "Tell #ops-alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "wfErrorHandler01"
+  },
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "description": "Started from the ops console for one run. Re-creates each merged contact from its before-image (new record id), re-links its companies and deals, restores the primary.",
+    "labels": [
+      "crm",
+      "maintenance"
+    ],
+    "manualActivation": false,
+    "publishOrder": 5
+  }
+}

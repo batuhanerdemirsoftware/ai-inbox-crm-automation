@@ -1,0 +1,15 @@
+{% extends "_layout.html" %}
+{% block title %}Audit log{% endblock %}
+{% block main %}
+<div class="page-head"><div><div class="eyebrow">Append-only</div><h1>Audit log</h1>
+<p>Who approved, edited or rejected what; refused Slack requests (bad signature, replay, not an approver); console actions.</p></div></div>
+<section class="card">
+{% if rows %}
+<table class="table"><thead><tr><th>When</th><th>Event</th><th>Actor</th><th>Subject</th><th>Detail</th></tr></thead><tbody>
+{% for r in rows %}
+<tr><td class="cell-sub mono">{{ r.created_at.strftime("%H:%M:%S") }}</td><td><span class="chip {{ 'bad' if 'denied' in r.event or 'rejected_request' in r.event or 'replay' in r.event else 'ok' if 'decided' in r.event else '' }}">{{ r.event }}</span></td><td class="mono">{{ r.actor or "–" }}</td><td class="mono">{{ r.subject or "–" }}</td><td class="cell-sub mono">{% for k, v in r.detail.items() %}{{ k }}={{ v }} {% endfor %}</td></tr>
+{% endfor %}
+</tbody></table>
+{% else %}<div class="empty">{{ icon("shield", 40) }}<h3>Nothing recorded yet</h3></div>{% endif %}
+</section>
+{% endblock %}

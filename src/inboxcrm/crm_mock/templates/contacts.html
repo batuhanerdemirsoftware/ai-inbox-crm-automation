@@ -1,0 +1,14 @@
+{% extends "_layout.html" %}
+{% block title %}Contacts{% endblock %}
+{% block main %}
+<div class="page-head"><div><div class="eyebrow">Records</div><h1>Contacts</h1><p>Upserted by e-mail address; a contact's e-mail is unique, as in HubSpot.</p></div></div>
+<section class="card">
+{% if rows %}
+<table class="table"><thead><tr><th>Name</th><th>E-mail</th><th>Company</th><th>Phone</th><th>Updated</th></tr></thead><tbody>
+{% for c in rows %}
+<tr><td><a class="cell-title" href="/contacts/{{ c.id }}">{{ c.properties.firstname or "" }} {{ c.properties.lastname or "" }}</a>{% if c.properties.jobtitle %}<div class="cell-sub">{{ c.properties.jobtitle }}</div>{% endif %}</td><td class="mono">{{ c.properties.email }}</td><td>{% for co in companies[c.id] %}{{ names[co].properties.name if names.get(co) else co }}{% if not loop.last %}, {% endif %}{% else %}<span class="muted">–</span>{% endfor %}</td><td class="mono">{{ c.properties.phone or "–" }}</td><td class="cell-sub mono">{{ c.updated_at.strftime("%Y-%m-%d %H:%M") }}</td></tr>
+{% endfor %}
+</tbody></table>
+{% else %}<div class="empty"><h3>No contacts yet</h3></div>{% endif %}
+</section>
+{% endblock %}

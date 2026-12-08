@@ -1,0 +1,20 @@
+{% extends "_layout.html" %}
+{% block title %}Imports{% endblock %}
+{% block main %}
+<div class="page-head"><div><div class="eyebrow">Spreadsheet intake</div><h1>Contact imports</h1>
+<p>CSV or XLSX files posted to the intake webhook are validated row by row; only valid rows reach the CRM, and rejected rows are listed with the reason.</p></div></div>
+<section class="card">
+{% if rows %}
+<table class="table">
+  <thead><tr><th>Import</th><th>File</th><th class="num">Rows</th><th class="num">Valid</th><th class="num">Rejected</th><th>Result</th><th>When</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr><td><a class="cell-title" href="/imports/{{ r.id }}">#{{ r.id }}</a></td><td class="mono">{{ r.filename }}</td><td class="num">{{ r.total }}</td><td class="num">{{ r.valid }}</td><td class="num">{{ r.invalid }}</td><td><span class="chip {{ 'ok' if r.status.startswith('imported') else 'info' }}">{{ r.status }}</span></td><td class="cell-sub mono">{{ r.created_at.strftime("%Y-%m-%d %H:%M") }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="empty">{{ icon("upload", 40) }}<h3>No imports yet</h3><p>Try <code>make import-demo</code> to post the sample spreadsheet with a few broken rows.</p></div>
+{% endif %}
+</section>
+{% endblock %}

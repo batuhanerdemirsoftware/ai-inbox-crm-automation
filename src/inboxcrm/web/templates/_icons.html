@@ -1,0 +1,29 @@
+{# One stroke icon set (24px grid, 1.8 stroke) used by all three UIs. #}
+{% macro icon(name, size=18) -%}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == "inbox" %}<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5.5 5h13L21 13v6H3v-6z"/>
+{%- elif name == "check" %}<path d="m5 12.5 4.5 4.5L19 7.5"/>
+{%- elif name == "x" %}<path d="M6 6l12 12M18 6 6 18"/>
+{%- elif name == "edit" %}<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>
+{%- elif name == "alert" %}<path d="M12 3 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/>
+{%- elif name == "merge" %}<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 7v10M6 9c0 3 3 3 6 3h4"/>
+{%- elif name == "upload" %}<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v5h16v-5"/>
+{%- elif name == "clock" %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+{%- elif name == "user" %}<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>
+{%- elif name == "building" %}<path d="M4 21V5l8-2v18M12 8h8v13M8 8v.01M8 12v.01M8 16v.01M16 12v.01M16 16v.01M2 21h20"/>
+{%- elif name == "coin" %}<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6.5v11"/>
+{%- elif name == "shield" %}<path d="M12 3 4.5 6v6c0 4.5 3.2 7.8 7.5 9 4.3-1.2 7.5-4.5 7.5-9V6z"/><path d="m9 12 2 2 4-4"/>
+{%- elif name == "mask" %}<path d="M3 8c3-2 15-2 18 0 0 6-3 9-6 9-1.5 0-2-1.5-3-1.5S10.5 17 9 17c-3 0-6-3-6-9z"/><path d="M8 11h2M14 11h2"/>
+{%- elif name == "send" %}<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>
+{%- elif name == "hash" %}<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>
+{%- elif name == "list" %}<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>
+{%- elif name == "flow" %}<rect x="3" y="4" width="6" height="6" rx="1.5"/><rect x="15" y="14" width="6" height="6" rx="1.5"/><path d="M9 7h4a2 2 0 0 1 2 2v5"/>
+{%- elif name == "undo" %}<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>
+{%- elif name == "logout" %}<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>
+{%- elif name == "bolt" %}<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>
+{%- elif name == "board" %}<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/>
+{%- elif name == "mail" %}<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 7 8.5-7"/>
+{%- elif name == "stamp" %}<path d="M9 3h6v4l-1 5h-4L9 7z"/><path d="M4 15h16v3H4zM6 21h12"/>
+{%- else %}<circle cx="12" cy="12" r="2"/>{%- endif %}
+</svg>
+{%- endmacro %}

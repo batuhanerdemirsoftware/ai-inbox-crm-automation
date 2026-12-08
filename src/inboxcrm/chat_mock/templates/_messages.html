@@ -1,0 +1,18 @@
+{% from "_blocks.html" import blocks %}
+{% if messages %}
+{% for m in messages %}
+<article class="msg" id="m-{{ m.ts|replace('.', '-') }}" data-version="{{ m.version }}">
+  <div class="avatar" aria-hidden="true">IA</div>
+  <div class="msg-body">
+    <div class="msg-meta"><strong>{{ bot[0] }}</strong><span class="app-tag">{{ bot[1] }}</span><time datetime="{{ m.created_at.isoformat() }}">{{ m.created_at.strftime("%H:%M") }}</time>{% if m.version > 1 %}<span class="edited">(updated)</span>{% endif %}</div>
+    <div class="bk">{% if m.blocks %}{{ blocks(m.blocks, m, md) }}{% else %}<div class="bk-text">{{ md(m.text) }}</div>{% endif %}</div>
+  </div>
+</article>
+{% endfor %}
+{% else %}
+<div class="empty desk-empty">
+  <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5.5 5h13L21 13v6H3v-6z"/></svg>
+  <h3>Nothing to approve yet</h3>
+  <p>Cards appear here a few seconds after a customer e-mail arrives. Send the demo e-mails with <code>make demo</code>.</p>
+</div>
+{% endif %}

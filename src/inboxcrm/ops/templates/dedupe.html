@@ -1,0 +1,25 @@
+{% extends "_layout.html" %}
+{% block title %}CRM dedupe{% endblock %}
+{% block main %}
+<div class="page-head"><div><div class="eyebrow">Weekly clean-up</div><h1>CRM duplicates</h1>
+<p>A dry run reports duplicate contacts without changing anything. An apply run stores a before-image of every record first, merges only high-confidence groups, and can be undone.</p></div>
+<div class="row">
+  <form method="post" action="/dedupe/start"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="mode" value="dry_run"><button class="btn" type="submit">{{ icon("list") }} Dry run</button></form>
+  <form method="post" action="/dedupe/start"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="mode" value="apply"><button class="btn primary" type="submit">{{ icon("merge") }} Merge duplicates</button></form>
+</div></div>
+{% if flash == "started" %}<div class="notice ok mb-4" role="status">{{ icon("check") }} Started in n8n. Refresh in a few seconds.</div>{% elif flash %}<div class="notice bad mb-4" role="alert">{{ icon("alert") }} n8n did not accept the request. Is the stack running?</div>{% endif %}
+<section class="card">
+{% if runs %}
+<table class="table">
+  <thead><tr><th>Run</th><th>Mode</th><th class="num">Contacts scanned</th><th class="num">Groups</th><th>Status</th><th>Started</th></tr></thead>
+  <tbody>
+  {% for r in runs %}
+  <tr><td><a class="cell-title" href="/dedupe/{{ r.id }}">#{{ r.id }}</a></td><td>{{ r.mode.replace("_", " ") }}</td><td class="num">{{ r.contacts_scanned }}</td><td class="num">{{ r.groups|length }}</td><td><span class="chip {{ 'ok' if r.status == 'applied' else 'warn' if r.status == 'undone' else 'info' }}">{{ r.status.replace("_", " ") }}</span></td><td class="cell-sub mono">{{ r.created_at.strftime("%Y-%m-%d %H:%M") }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="empty">{{ icon("merge", 40) }}<h3>No runs yet</h3><p>Start with a dry run: it changes nothing and shows what would be merged.</p></div>
+{% endif %}
+</section>
+{% endblock %}

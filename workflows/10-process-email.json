@@ -1,0 +1,1672 @@
+{
+  "id": "wfProcessEmail01",
+  "name": "Inbox · Process e-mail",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "8dc01af3-3b90-526c-a7b2-73f621e9ec36",
+      "name": "E-mail from intake",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/messages/claim",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { email: $json.email, execution_id: $execution.id } }}"
+      },
+      "id": "5fe60c67-2df0-558b-901f-20831e954ac0",
+      "name": "Claim message (idempotency)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "30090d43-89fb-53e0-b233-f51d2d10c36e",
+              "leftValue": "={{ $json.claimed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "fc9922b9-1a8f-58db-8917-e0f443227abd",
+      "name": "First delivery?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        400
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "36ff0d82-bd40-5ce0-a237-bf13c1d88265",
+      "name": "Duplicate: already processed",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        720,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/triage",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { email: $('E-mail from intake').first().json.email } }}"
+      },
+      "id": "0659132a-d078-54c9-872f-ca2675548c0d",
+      "name": "Triage: mask PII, LLM, schema",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "41257d44-7a29-51fe-9dd5-cff5604f145c",
+              "leftValue": "={{ $json.category }}",
+              "rightValue": "spam",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "bb57749a-3ce7-5ec9-a065-14cbb2dff931",
+      "name": "Spam?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        400
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "812012a0-a709-5f0b-86b4-1565c3c2c252",
+      "name": "Spam: no CRM record, no reply",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ ({ crm_base_url: $('Claim message (idempotency)').first().json.config.crm_base_url, contact: Object.fromEntries(Object.entries($json.contact).filter(([k, v]) => v)), company: $json.company }) }}",
+        "options": {}
+      },
+      "id": "b9877f47-b85a-50f3-9e51-5992ba9e1af5",
+      "name": "Prepare CRM records",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "wfCrmUpsert00001"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "78f4c837-c6e3-56cb-896d-9549556e4215",
+      "name": "Upsert contact & company",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "222809c5-825a-5ddf-8c93-acaaaa1ab5d7",
+              "leftValue": "={{ $('Triage: mask PII, LLM, schema').first().json.category }}",
+              "rightValue": "lead",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "b9f185a1-2923-54ba-9585-c4d4327ad6ea",
+      "name": "Lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1680,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Prepare CRM records').first().json.crm_base_url }}/crm/v3/objects/deals/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { filterGroups: [{ filters: [{ propertyName: 'inbox_message_id', operator: 'EQ', value: $('Triage: mask PII, LLM, schema').first().json.message_id }] }], limit: 1 } }}"
+      },
+      "id": "4792983e-71e5-5bbe-bb3f-5c4a6b979054",
+      "name": "Find deal for this e-mail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        200
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "hubspotMock00001",
+          "name": "HubSpot (mock CRM)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4014571a-b365-51d8-9925-fee1e058a370",
+              "leftValue": "={{ $json.total }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "3db88d5f-ba11-57c1-bd00-7a29792c61e8",
+      "name": "Deal exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2160,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ ({ deal_id: $json.results[0].id }) }}",
+        "options": {}
+      },
+      "id": "5b151356-433e-5f72-aae3-03d0c7bdccfe",
+      "name": "Existing deal",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Prepare CRM records').first().json.crm_base_url }}/crm/v3/objects/deals",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { properties: Object.fromEntries(Object.entries($('Triage: mask PII, LLM, schema').first().json.deal).filter(([k, v]) => v !== null).map(([k, v]) => [k, String(v)])), associations: [{ to: { id: $('Upsert contact & company').first().json.contact_id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 3 }] }].concat($('Upsert contact & company').first().json.company_id ? [{ to: { id: $('Upsert contact & company').first().json.company_id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 341 }] }] : []) } }}"
+      },
+      "id": "bcbbae33-0478-5574-a563-3c743340e5db",
+      "name": "Create deal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2400,
+        400
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "hubspotMock00001",
+          "name": "HubSpot (mock CRM)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ ({ deal_id: $json.id }) }}",
+        "options": {}
+      },
+      "id": "c1886be8-f3b4-550e-9eb9-80a91865dd89",
+      "name": "New deal",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2640,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ ({ deal_id: null }) }}",
+        "options": {}
+      },
+      "id": "d88b015f-4a2b-5e3c-a08a-d75cc4a57f1c",
+      "name": "No deal (not a lead)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2160,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Prepare CRM records').first().json.crm_base_url }}/crm/v3/objects/notes",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { properties: { hs_timestamp: $now.toISO(), hs_note_body: 'Inbound e-mail (' + $('Triage: mask PII, LLM, schema').first().json.category + '): ' + $('Triage: mask PII, LLM, schema').first().json.summary }, associations: [{ to: { id: $('Upsert contact & company').first().json.contact_id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 }] }].concat($json.deal_id ? [{ to: { id: $json.deal_id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 214 }] }] : []) } }}"
+      },
+      "id": "c62e9216-21a5-507d-a80d-d516ffeca3e9",
+      "name": "Log e-mail in CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2880,
+        400
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "hubspotMock00001",
+          "name": "HubSpot (mock CRM)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a3b11f0b-d70f-55fe-b12b-1674ef20573c",
+              "leftValue": "={{ $('Claim message (idempotency)').first().json.crm_note_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "17552cb4-eb55-5d10-855f-8a69fb943e19",
+      "name": "Inbound note already logged?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/messages/update",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { message_id: $('Triage: mask PII, LLM, schema').first().json.message_id, status: 'crm_synced', crm_contact_id: $('Upsert contact & company').first().json.contact_id, crm_company_id: $('Upsert contact & company').first().json.company_id, crm_deal_id: $('Existing deal').isExecuted ? $('Existing deal').first().json.deal_id : ($('New deal').isExecuted ? $('New deal').first().json.deal_id : null), crm_note_id: $('Log e-mail in CRM').isExecuted ? $('Log e-mail in CRM').first().json.id : $('Claim message (idempotency)').first().json.crm_note_id } }}"
+      },
+      "id": "38ef0be3-080b-5621-8d19-36c9a1ae93f7",
+      "name": "Report CRM ids",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3120,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/approvals",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { message_id: $('Triage: mask PII, LLM, schema').first().json.message_id, resume_url: $execution.resumeUrl } }}"
+      },
+      "id": "beaa8bcb-5236-559c-81ec-85fbbff25442",
+      "name": "Register approval",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3360,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Claim message (idempotency)').first().json.config.chat_base_url }}/chat.postMessage",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "slackApi",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { channel: $json.channel, text: $json.text, blocks: $json.blocks } }}"
+      },
+      "id": "6cfade12-1eec-5db2-aa86-4add99e8759c",
+      "name": "Post approval card",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3600,
+        400
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slackMock0000001",
+          "name": "Slack (mock chat)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3e07e920-866b-5d58-ae48-9f2afde297b0",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "4d16e111-1350-53e5-9833-84370a0bb4d9",
+      "name": "Card: Slack ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3840,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "=Slack API error: {{ $json.error }}"
+      },
+      "id": "714b4cbb-e3ff-5589-af77-87763ce869af",
+      "name": "Card: Slack error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        4080,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/approvals/posted",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { approval_id: $('Register approval').first().json.approval_id, channel: $json.channel, ts: $json.ts } }}"
+      },
+      "id": "147067fa-0a48-5244-893e-30106d4b29d3",
+      "name": "Remember card",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4080,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "headerAuth",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 72,
+        "resumeUnit": "hours",
+        "options": {}
+      },
+      "id": "334d9a0c-ee45-572d-9cab-3a5b3ea95340",
+      "name": "Wait for approval in Slack",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4320,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "webhookToken0001",
+          "name": "Inbound webhook token"
+        }
+      },
+      "webhookId": "44d1bafe-f5e8-57e8-ae7b-68b109b62149"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3989c923-5812-5469-8681-db08104ab084",
+              "leftValue": "={{ ['approved', 'edited'].includes($('Wait for approval in Slack').first().json.body?.decision) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "143a5faa-f022-51b0-a946-97a97958824f",
+      "name": "Approved or edited?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4560,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ff86004e-0485-5636-bfdc-f22ba436ef9b",
+              "leftValue": "={{ $('Wait for approval in Slack').first().json.body?.decision }}",
+              "rightValue": "rejected",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "ca49fb2a-832e-5562-ae98-67a03bfd255f",
+      "name": "Rejected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4800,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/messages/send-lock",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { message_id: $('Triage: mask PII, LLM, schema').first().json.message_id } }}"
+      },
+      "id": "f47fae66-bf80-5858-98b9-cd9a5991e390",
+      "name": "Send-once lock",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4800,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2644e4e0-e03b-53f5-8660-51abca62991b",
+              "leftValue": "={{ $json.acquired }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "eaac9113-5c27-5f36-a0b6-a1750fb9b85f",
+      "name": "Lock acquired?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5040,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3f943d64-56e6-5abd-a373-378288a1288c",
+              "leftValue": "={{ $('Claim message (idempotency)').first().json.config.mail_provider }}",
+              "rightValue": "gmail",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "e72edc61-7acc-598d-a5f3-b9584928e49b",
+      "name": "Gmail?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5280,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Claim message (idempotency)').first().json.config.reply_from }}",
+        "toEmail": "={{ $('E-mail from intake').first().json.email.from_email }}",
+        "subject": "={{ $('Triage: mask PII, LLM, schema').first().json.draft.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $('Wait for approval in Slack').first().json.body.final_body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "49d2c4b3-b149-5d5f-b232-c9ad10c35f21",
+      "name": "Send reply (SMTP)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        5520,
+        400
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "smtpMailpit00001",
+          "name": "Outbound SMTP (Mailpit)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "reply",
+        "messageId": "={{ $('E-mail from intake').first().json.email.provider_id }}",
+        "emailType": "text",
+        "message": "={{ $('Wait for approval in Slack').first().json.body.final_body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "3ab00d49-65fa-520f-bdd3-1334eb8a3765",
+      "name": "Reply in Gmail thread",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        5520,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "gmailAccount0001",
+          "name": "Gmail account (not connected)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Prepare CRM records').first().json.crm_base_url }}/crm/v3/objects/notes",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { properties: { hs_timestamp: $now.toISO(), hs_note_body: 'Reply sent (' + $('Wait for approval in Slack').first().json.body.decision + ' by ' + $('Wait for approval in Slack').first().json.body.decided_by_name + '):\\n' + $('Wait for approval in Slack').first().json.body.final_body }, associations: [{ to: { id: $('Upsert contact & company').first().json.contact_id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 }] }] } }}"
+      },
+      "id": "433f03b9-f22a-58cb-9431-9f6518fc5244",
+      "name": "Log reply in CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5760,
+        200
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "hubspotMock00001",
+          "name": "HubSpot (mock CRM)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/approvals/outcome",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { approval_id: $('Register approval').first().json.approval_id, outcome: 'sent' } }}"
+      },
+      "id": "58ac1272-507c-50e2-a56f-a344afd280e5",
+      "name": "Outcome: sent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6000,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/approvals/outcome",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { approval_id: $('Register approval').first().json.approval_id, outcome: 'already_sent' } }}"
+      },
+      "id": "5a561ef7-5902-5140-8b30-9d1a5b2c5d48",
+      "name": "Outcome: already sent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5280,
+        600
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Prepare CRM records').first().json.crm_base_url }}/crm/v3/objects/notes",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { properties: { hs_timestamp: $now.toISO(), hs_note_body: 'Draft reply rejected by ' + $('Wait for approval in Slack').first().json.body.decided_by_name + '; nothing was sent.' }, associations: [{ to: { id: $('Upsert contact & company').first().json.contact_id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 }] }] } }}"
+      },
+      "id": "e2841f55-ade2-5740-be3b-8b79dae95d47",
+      "name": "Log rejection in CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5040,
+        800
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "hubspotMock00001",
+          "name": "HubSpot (mock CRM)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/approvals/outcome",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { approval_id: $('Register approval').first().json.approval_id, outcome: 'rejected' } }}"
+      },
+      "id": "b007cac3-4d92-5bc4-b277-c2431a816a93",
+      "name": "Outcome: rejected",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5280,
+        800
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/approvals/outcome",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { approval_id: $('Register approval').first().json.approval_id, outcome: 'expired' } }}"
+      },
+      "id": "5e246d8f-d705-57a9-a727-fee202f9dd53",
+      "name": "Outcome: expired (72 h)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5280,
+        1000
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Claim message (idempotency)').first().json.config.chat_base_url }}/chat.update",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "slackApi",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { channel: $json.channel, ts: $json.ts, text: $json.text, blocks: $json.blocks } }}"
+      },
+      "id": "f82b5443-04e7-5600-84e8-e678747983ce",
+      "name": "Update card",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6240,
+        600
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slackMock0000001",
+          "name": "Slack (mock chat)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "391e4f98-e2df-5521-bf9c-eba1b646418c",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "bfa12ac2-9e3f-528b-af6e-04c0538dbd99",
+      "name": "Update: Slack ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6480,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "=Slack API error: {{ $json.error }}"
+      },
+      "id": "9d4956f2-5be2-5113-bb01-4198009b8670",
+      "name": "Update: Slack error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        6720,
+        800
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "14c46624-7e30-5224-9d61-b8f008b2b40f",
+      "name": "Done",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        6720,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Process one e-mail\n1. **Claim** by Message-ID: a duplicate delivery stops here.\n2. **Triage** in the ops API: rules, PII masking, LLM, strict schema.\n3. **CRM**: contact (upsert by e-mail), company (by domain), deal for leads (keyed by Message-ID), note.\n4. **Slack card** with Approve / Edit / Reject, then wait.\n5. **Send at most once**, log the reply, update the card.",
+        "width": 560,
+        "height": 230,
+        "color": 7
+      },
+      "id": "0c542216-7502-5d22-832a-1b410efd2dcd",
+      "name": "Note 42",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "E-mail from intake": {
+      "main": [
+        [
+          {
+            "node": "Claim message (idempotency)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim message (idempotency)": {
+      "main": [
+        [
+          {
+            "node": "First delivery?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "First delivery?": {
+      "main": [
+        [
+          {
+            "node": "Triage: mask PII, LLM, schema",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Duplicate: already processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage: mask PII, LLM, schema": {
+      "main": [
+        [
+          {
+            "node": "Spam?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Spam?": {
+      "main": [
+        [
+          {
+            "node": "Spam: no CRM record, no reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare CRM records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare CRM records": {
+      "main": [
+        [
+          {
+            "node": "Upsert contact & company",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert contact & company": {
+      "main": [
+        [
+          {
+            "node": "Lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead?": {
+      "main": [
+        [
+          {
+            "node": "Find deal for this e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No deal (not a lead)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find deal for this e-mail": {
+      "main": [
+        [
+          {
+            "node": "Deal exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deal exists?": {
+      "main": [
+        [
+          {
+            "node": "Existing deal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create deal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create deal": {
+      "main": [
+        [
+          {
+            "node": "New deal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Existing deal": {
+      "main": [
+        [
+          {
+            "node": "Inbound note already logged?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New deal": {
+      "main": [
+        [
+          {
+            "node": "Inbound note already logged?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No deal (not a lead)": {
+      "main": [
+        [
+          {
+            "node": "Inbound note already logged?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inbound note already logged?": {
+      "main": [
+        [
+          {
+            "node": "Report CRM ids",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log e-mail in CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log e-mail in CRM": {
+      "main": [
+        [
+          {
+            "node": "Report CRM ids",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Card: Slack ok?": {
+      "main": [
+        [
+          {
+            "node": "Remember card",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Card: Slack error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report CRM ids": {
+      "main": [
+        [
+          {
+            "node": "Register approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Register approval": {
+      "main": [
+        [
+          {
+            "node": "Post approval card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post approval card": {
+      "main": [
+        [
+          {
+            "node": "Card: Slack ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember card": {
+      "main": [
+        [
+          {
+            "node": "Wait for approval in Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update: Slack ok?": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update: Slack error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for approval in Slack": {
+      "main": [
+        [
+          {
+            "node": "Approved or edited?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved or edited?": {
+      "main": [
+        [
+          {
+            "node": "Send-once lock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rejected?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send-once lock": {
+      "main": [
+        [
+          {
+            "node": "Lock acquired?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lock acquired?": {
+      "main": [
+        [
+          {
+            "node": "Gmail?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Outcome: already sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail?": {
+      "main": [
+        [
+          {
+            "node": "Reply in Gmail thread",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send reply (SMTP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send reply (SMTP)": {
+      "main": [
+        [
+          {
+            "node": "Log reply in CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply in Gmail thread": {
+      "main": [
+        [
+          {
+            "node": "Log reply in CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log reply in CRM": {
+      "main": [
+        [
+          {
+            "node": "Outcome: sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rejected?": {
+      "main": [
+        [
+          {
+            "node": "Log rejection in CRM",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Outcome: expired (72 h)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log rejection in CRM": {
+      "main": [
+        [
+          {
+            "node": "Outcome: rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outcome: sent": {
+      "main": [
+        [
+          {
+            "node": "Update card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outcome: already sent": {
+      "main": [
+        [
+          {
+            "node": "Update card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outcome: rejected": {
+      "main": [
+        [
+          {
+            "node": "Update card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outcome: expired (72 h)": {
+      "main": [
+        [
+          {
+            "node": "Update card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update card": {
+      "main": [
+        [
+          {
+            "node": "Update: Slack ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "wfErrorHandler01"
+  },
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "description": "Classifies one customer e-mail, updates the CRM, asks for approval in Slack and sends the approved reply. Called by the intake and re-drive workflows.",
+    "labels": [
+      "inbox",
+      "core"
+    ],
+    "manualActivation": false,
+    "publishOrder": 2
+  }
+}

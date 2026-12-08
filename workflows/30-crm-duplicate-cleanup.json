@@ -1,0 +1,455 @@
+{
+  "id": "wfCrmDedupe00001",
+  "name": "CRM · Duplicate clean-up",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "crm-dedupe",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "40dc38d7-60dd-5ad6-b04b-93098ea24141",
+      "name": "Run requested",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "webhookToken0001",
+          "name": "Inbound webhook token"
+        }
+      },
+      "webhookId": "5ece608f-d583-5a8c-a528-cff34f494ceb"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "43f49694-26ee-53cf-97c4-fc041bb53214",
+      "name": "Every Monday 06:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ ({ body: { mode: 'dry_run' } }) }}",
+        "options": {}
+      },
+      "id": "604fef68-170e-50b5-8143-e66248761de2",
+      "name": "Weekly dry run",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://ops:8000/v1/config",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "0b2f09f7-f9bb-5b9c-9d63-427fff0b346d",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.crm_base_url }}/crm/v3/objects/contacts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "100"
+            },
+            {
+              "name": "properties",
+              "value": "email,firstname,lastname,phone,company,jobtitle"
+            },
+            {
+              "name": "associations",
+              "value": "companies,deals"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "after",
+                    "value": "={{ $response.body.paging?.next?.after }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.paging }}",
+              "limitPagesFetched": true,
+              "maxRequests": 200
+            }
+          }
+        }
+      },
+      "id": "790ca4c3-f687-5b2f-b420-645515e76b29",
+      "name": "Fetch all contacts (paged)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        200
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "hubspotMock00001",
+          "name": "HubSpot (mock CRM)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/dedupe/plan",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { mode: ($('Run requested').isExecuted ? $('Run requested').first().json.body.mode : 'dry_run'), contacts: $input.all().flatMap(i => i.json.results || []) } }}"
+      },
+      "id": "c20ed02d-f638-5f88-b077-b33ac17afa1a",
+      "name": "Plan merges",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load settings').first().json.chat_base_url }}/chat.postMessage",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "slackApi",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { channel: $('Plan merges').first().json.channel, text: $('Plan merges').first().json.text, blocks: $('Plan merges').first().json.blocks } }}"
+      },
+      "id": "02e667f1-7b3a-5ab4-9441-e71b6b85be0c",
+      "name": "Report to #ops-alerts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        0
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slackMock0000001",
+          "name": "Slack (mock chat)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "merges",
+        "options": {}
+      },
+      "id": "d18ded06-6910-5a8e-a18e-087040a5b734",
+      "name": "One item per merge",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load settings').first().json.crm_base_url }}/crm/v3/objects/contacts/merge",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { primaryObjectId: $json.primary_id, objectIdToMerge: $json.merged_id } }}"
+      },
+      "id": "3c465823-dfd2-5bb9-85fc-a34d85551453",
+      "name": "Merge contacts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        400
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "hubspotMock00001",
+          "name": "HubSpot (mock CRM)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/dedupe/merged",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { run_id: $('One item per merge').item.json.run_id, primary_id: $('One item per merge').item.json.primary_id, merged_id: $('One item per merge').item.json.merged_id } }}"
+      },
+      "id": "4ee8e9ad-6eeb-539c-a572-4b92aebb0549",
+      "name": "Mark merged",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/dedupe/finish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { run_id: $('Plan merges').first().json.run_id, status: 'applied' } }}"
+      },
+      "id": "72723b14-89d3-56ba-af42-48002d9e5588",
+      "name": "Close run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000,
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Run requested": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Monday 06:00": {
+      "main": [
+        [
+          {
+            "node": "Weekly dry run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekly dry run": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Fetch all contacts (paged)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch all contacts (paged)": {
+      "main": [
+        [
+          {
+            "node": "Plan merges",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan merges": {
+      "main": [
+        [
+          {
+            "node": "Report to #ops-alerts",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "One item per merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per merge": {
+      "main": [
+        [
+          {
+            "node": "Merge contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge contacts": {
+      "main": [
+        [
+          {
+            "node": "Mark merged",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark merged": {
+      "main": [
+        [
+          {
+            "node": "Close run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "wfErrorHandler01"
+  },
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "description": "Dry run every Monday 06:00 UTC, or on demand from the ops console (dry run / apply). Apply stores a before-image of every record in the ops DB, then merges.",
+    "labels": [
+      "crm",
+      "maintenance"
+    ],
+    "manualActivation": false,
+    "publishOrder": 4
+  }
+}

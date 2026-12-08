@@ -1,0 +1,16 @@
+{% extends "_layout.html" %}
+{% block title %}{{ c.properties.email }}{% endblock %}
+{% block main %}
+<div class="page-head"><div><div class="eyebrow"><a href="/contacts">Contacts</a> · #{{ c.id }}</div><h1>{{ c.properties.firstname or "" }} {{ c.properties.lastname or c.properties.email }}</h1><p class="mono">{{ c.properties.email }}{% if c.properties.phone %} · {{ c.properties.phone }}{% endif %}{% if c.properties.jobtitle %} · {{ c.properties.jobtitle }}{% endif %}</p></div></div>
+<div class="grid grid-main">
+<section class="card"><div class="card-head"><h2>Activity</h2></div>
+{% if linked.notes %}<ul class="timeline">{% for n in linked.notes %}<li><span class="tl-dot"></span><div><div class="tl-text">{{ n.properties.hs_note_body }}</div><div class="cell-sub">{{ n.created_at.strftime("%Y-%m-%d %H:%M:%S") }}</div></div></li>{% endfor %}</ul>
+{% else %}<div class="empty"><h3>No activity</h3></div>{% endif %}
+</section>
+<div class="stack">
+<section class="card card-pad"><h2>Company</h2>{% for co in linked.companies %}<p>{{ co.properties.name }} <span class="mono muted">{{ co.properties.domain }}</span></p>{% else %}<p class="muted">Free-mail sender, no company.</p>{% endfor %}</section>
+<section class="card card-pad"><h2>Deals</h2>{% for d in linked.deals %}<p>{{ d.properties.dealname }}<br><span class="cell-sub">{{ d.properties.dealstage }}</span></p>{% else %}<p class="muted">No deals.</p>{% endfor %}</section>
+{% if c.properties.hs_merged_object_ids %}<section class="card card-pad"><h2>Merged records</h2><p class="mono">{{ c.properties.hs_merged_object_ids }}</p></section>{% endif %}
+</div>
+</div>
+{% endblock %}

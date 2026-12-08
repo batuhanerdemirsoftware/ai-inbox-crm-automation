@@ -1,0 +1,401 @@
+{
+  "id": "wfCrmUpsert00001",
+  "name": "CRM · Upsert contact & company",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "5f5ec199-9afe-5c4b-91cf-8baa45554578",
+      "name": "Records to upsert",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Records to upsert').first().json.crm_base_url }}/crm/v3/objects/contacts/batch/upsert",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { inputs: [{ idProperty: 'email', id: $json.contact.email, properties: $json.contact }] } }}"
+      },
+      "id": "b562a4cd-2d35-5cc7-b585-4fe4294d0454",
+      "name": "Upsert contact by e-mail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        200
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "hubspotMock00001",
+          "name": "HubSpot (mock CRM)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "de60387e-e27e-5ee6-b0fc-cb9a9d27c4af",
+              "leftValue": "={{ $('Records to upsert').first().json.company }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "be0be050-6095-572a-8409-184260da6dc7",
+      "name": "Company known?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ ({ contact_id: $('Upsert contact by e-mail').first().json.results[0].id, company_id: null }) }}",
+        "options": {}
+      },
+      "id": "dece7985-0689-5035-8b30-cdfe984a3ca8",
+      "name": "Contact only",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        720,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Records to upsert').first().json.crm_base_url }}/crm/v3/objects/companies/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { filterGroups: [{ filters: [{ propertyName: 'domain', operator: 'EQ', value: $('Records to upsert').first().json.company.domain }] }], properties: ['name', 'domain'], limit: 1 } }}"
+      },
+      "id": "a51a90f6-83fc-50d7-b929-cd377886e71f",
+      "name": "Find company by domain",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        0
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "hubspotMock00001",
+          "name": "HubSpot (mock CRM)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8c3939bc-bc7b-539c-a1df-ec605e844279",
+              "leftValue": "={{ $json.total }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "46f161f1-a0c9-5212-bb47-a246ece6285f",
+      "name": "Company exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ ({ company_id: $json.results[0].id }) }}",
+        "options": {}
+      },
+      "id": "11466b36-2c93-579e-8f25-75d2c1515b1c",
+      "name": "Existing company",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Records to upsert').first().json.crm_base_url }}/crm/v3/objects/companies",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { properties: $('Records to upsert').first().json.company } }}"
+      },
+      "id": "6ac255cb-8c18-59b7-a389-4540cf0e771f",
+      "name": "Create company",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        200
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "hubspotMock00001",
+          "name": "HubSpot (mock CRM)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ ({ company_id: $json.id }) }}",
+        "options": {}
+      },
+      "id": "ddb832f1-4a74-5bd1-84f5-68ffecfff4c5",
+      "name": "New company",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1440,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Records to upsert').first().json.crm_base_url }}/crm/v4/objects/contacts/{{ $('Upsert contact by e-mail').first().json.results[0].id }}/associations/default/companies/{{ $json.company_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "1441c596-929a-5ca4-a1ff-5f6f9e79e37b",
+      "name": "Associate contact with company",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        0
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "hubspotMock00001",
+          "name": "HubSpot (mock CRM)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ ({ contact_id: $('Upsert contact by e-mail').first().json.results[0].id, company_id: $('Existing company').isExecuted ? $('Existing company').first().json.company_id : $('New company').first().json.company_id }) }}",
+        "options": {}
+      },
+      "id": "7bf3131c-0727-5c98-b79a-aa3e9601b421",
+      "name": "Contact and company ids",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1920,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Records to upsert": {
+      "main": [
+        [
+          {
+            "node": "Upsert contact by e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert contact by e-mail": {
+      "main": [
+        [
+          {
+            "node": "Company known?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Company known?": {
+      "main": [
+        [
+          {
+            "node": "Find company by domain",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Contact only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find company by domain": {
+      "main": [
+        [
+          {
+            "node": "Company exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Company exists?": {
+      "main": [
+        [
+          {
+            "node": "Existing company",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create company",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create company": {
+      "main": [
+        [
+          {
+            "node": "New company",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Existing company": {
+      "main": [
+        [
+          {
+            "node": "Associate contact with company",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New company": {
+      "main": [
+        [
+          {
+            "node": "Associate contact with company",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Associate contact with company": {
+      "main": [
+        [
+          {
+            "node": "Contact and company ids",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "description": "Idempotent: contacts are upserted by e-mail; a company is found by domain or created; the two are associated. Input: crm_base_url, contact, company (or null).",
+    "labels": [
+      "crm",
+      "sub-workflow"
+    ],
+    "manualActivation": false,
+    "publishOrder": 1
+  }
+}

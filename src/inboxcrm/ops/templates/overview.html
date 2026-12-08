@@ -1,0 +1,58 @@
+{% extends "_layout.html" %}
+{% block title %}Overview{% endblock %}
+{% block main %}
+<div class="page-head">
+  <div><div class="eyebrow">Today · {{ digest.day }}</div><h1>Inbox to CRM, with a person in the loop</h1>
+  <p>Every customer e-mail is classified, written to the CRM and answered only after someone approves the draft in Slack.</p></div>
+  <a class="btn" href="{{ n8n_url }}" rel="noopener">{{ icon("flow") }} Open the workflows</a>
+</div>
+{% set st = digest.by_status %}
+<section class="card mb-5" aria-label="Pipeline today">
+  <div class="flow">
+    <div class="step"><div class="n">{{ digest.received }}</div><div class="t">{{ icon("mail", 15) }} E-mails received</div></div>
+    <div class="step"><div class="n">{{ digest.received - st.get("claimed", 0) - st.get("failed", 0) }}</div><div class="t">{{ icon("mask", 15) }} Triaged, PII masked</div></div>
+    <div class="step"><div class="n">{{ digest.pending_approvals }}</div><div class="t">{{ icon("clock", 15) }} Waiting for approval</div></div>
+    <div class="step"><div class="n">{{ st.get("sent", 0) }}</div><div class="t">{{ icon("send", 15) }} Replies sent</div></div>
+    <div class="step"><div class="n {% if digest.open_dead_letters %}text-bad{% else %}text-ok{% endif %}">{{ digest.open_dead_letters }}</div><div class="t">{{ icon("alert", 15) }} Open dead letters</div></div>
+  </div>
+</section>
+<div class="grid grid-main">
+  <section class="card" aria-labelledby="recent">
+    <div class="card-head"><h2 id="recent">Latest e-mails</h2><span class="muted small-text">newest first</span></div>
+    {% if messages %}
+    <table class="table">
+      <thead><tr><th>Category</th><th>From / summary</th><th>Status</th><th>CRM</th></tr></thead>
+      <tbody>
+      {% for m in messages %}
+      <tr>
+        <td>{% if m.category %}<span class="stamp {{ m.category }}">{{ m.category.replace("_", " ") }}</span>{% else %}<span class="skeleton skeleton-stamp"></span>{% endif %}</td>
+        <td><div class="cell-title truncate">{{ m.from_name or m.from_email }}</div><div class="cell-sub truncate">{{ m.summary or m.subject }}</div></td>
+        <td><span class="chip {{ chip.get(m.status, '') }}">{{ m.status.replace("_", " ") }}</span></td>
+        <td class="cell-sub mono">{% if m.crm_deal_id %}deal {{ m.crm_deal_id }}{% elif m.crm_contact_id %}contact {{ m.crm_contact_id }}{% else %}–{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty">{{ icon("inbox", 40) }}<h3>No e-mail yet</h3><p>Send the demo e-mails with <code>make demo</code>; they appear here within seconds.</p></div>
+    {% endif %}
+  </section>
+  <div class="stack">
+    <section class="card card-pad" aria-labelledby="mix">
+      <h2 id="mix">Category mix</h2>
+      <svg class="mixbar-svg" viewBox="0 0 100 4" preserveAspectRatio="none" role="img" aria-label="Share of e-mails per category">
+        {%- set ns = namespace(x=0) %}{% for c, n, pct in mix %}{% if n %}<rect class="fill-{{ c }}" x="{{ ns.x }}" y="0" width="{{ pct }}" height="4"/>{% set ns.x = ns.x + pct %}{% endif %}{% endfor %}
+      </svg>
+      <div class="legend">{% for c, n, pct in mix %}<span><i class="bg-{{ c }}"></i>{{ c.replace("_", " ") }} <strong>{{ n }}</strong></span>{% endfor %}</div>
+    </section>
+    <section class="card card-pad stack gap-3" aria-labelledby="guard">
+      <h2 id="guard">Guardrails in this flow</h2>
+      <div class="guard-row">{{ icon("mask") }} <span>Personal data masked before any LLM call</span></div>
+      <div class="guard-row">{{ icon("shield") }} <span>LLM output checked against a strict schema</span></div>
+      <div class="guard-row">{{ icon("check") }} <span>Nothing is sent without a person's approval</span></div>
+      <div class="guard-row">{{ icon("hash") }} <span>Slack clicks verified by signature, approvers allow-listed</span></div>
+      <div class="guard-row">{{ icon("bolt") }} <span>Idempotent by Message-ID; replies sent at most once</span></div>
+    </section>
+  </div>
+</div>
+{% endblock %}

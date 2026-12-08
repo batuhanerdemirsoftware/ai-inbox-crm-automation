@@ -1,0 +1,43 @@
+/* Approval desk (Slack-compatible mock): a message stream of Block Kit cards. */
+.main:has(.desk) { padding: 0; }
+.desk { display: flex; flex-direction: column; min-height: 100vh; }
+.desk-head { display: flex; justify-content: space-between; align-items: center; padding: var(--s4) var(--s6); border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 5; }
+.desk-head h1 { font-size: 22px; display: flex; align-items: center; gap: 4px; }
+.desk-head p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.live { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ok); background: var(--ok-soft); padding: 4px 12px; border-radius: 999px; }
+.live .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: pulse 1.6s infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.stream { padding: var(--s5) var(--s6) var(--s7); display: flex; flex-direction: column; gap: var(--s5); max-width: 980px; }
+.msg { display: grid; grid-template-columns: 40px 1fr; gap: var(--s3); }
+.avatar { width: 40px; height: 40px; border-radius: 10px; background: var(--signal); color: #fff; display: grid; place-items: center; font: 700 14px var(--display); }
+.msg-meta { display: flex; align-items: baseline; gap: var(--s2); font-size: 14px; margin-bottom: var(--s2); }
+.msg-meta time, .msg-meta .edited { color: var(--muted); font-size: 12.5px; }
+.app-tag { font: 700 10px/1 var(--mono); text-transform: uppercase; letter-spacing: .06em; background: var(--paper-2); color: var(--ink-2); padding: 3px 5px; border-radius: 4px; }
+.bk { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--signal); border-radius: var(--r); padding: var(--s4) var(--s5); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: var(--s3); }
+.bk-header { font: 700 18px/1.25 var(--display); letter-spacing: -0.01em; }
+.bk-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s5); }
+.bk-fields strong + br { display: none; }
+.bk-fields strong { display: block; margin-bottom: 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+.bk-text blockquote { margin: var(--s2) 0 0; padding: var(--s3) var(--s4); background: #faf6ee; border-left: 3px solid var(--line-strong); border-radius: 0 var(--r-sm) var(--r-sm) 0; color: var(--ink-2); }
+.bk-text pre { background: var(--ink); color: var(--paper); padding: var(--s3); border-radius: var(--r-sm); white-space: pre-wrap; font: 13px/1.5 var(--mono); }
+.bk-text code { background: var(--paper-2); padding: 1px 5px; border-radius: 4px; }
+.bk-context { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); font-size: 12.5px; color: var(--muted); }
+.bk-context code { font-size: 11.5px; }
+.bk-divider { border: 0; border-top: 1px dashed var(--line-strong); margin: var(--s1) 0; width: 100%; }
+.bk-actions { display: flex; gap: var(--s2); flex-wrap: wrap; padding-top: var(--s1); }
+.bk-outcome { font-size: 14px; color: var(--ink); padding: var(--s2) var(--s3); border-radius: var(--r-sm); background: var(--paper-2); }
+.bk-outcome.sent { background: var(--ok-soft); color: var(--ok); }
+.bk-outcome.rejected, .bk-outcome.expired { background: var(--warn-soft); color: var(--warn); }
+.bk-outcome.failed, .bk-outcome.already_sent { background: var(--bad-soft); color: var(--bad); }
+.bk:has(.bk-outcome.sent) { border-left-color: var(--ok); }
+.bk:has(.bk-outcome.rejected), .bk:has(.bk-outcome.expired) { border-left-color: var(--warn); }
+.mention { background: var(--signal-soft); color: var(--signal-ink); padding: 0 4px; border-radius: 4px; font-weight: 600; }
+.as-user { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 6px; }
+.as-user-select { background: var(--rail-2); color: var(--rail-text); border-color: #4a4237; font-size: 13px; padding: 8px; }
+.desk-empty { margin-top: var(--s7); }
+.dialog { position: fixed; inset: 0; background: rgba(30, 27, 22, .55); display: grid; place-items: center; z-index: 40; padding: var(--s5); }
+.dialog[hidden] { display: none; }
+.dialog-card { width: min(640px, 100%); }
+.dialog-foot { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s4) var(--s5); border-top: 1px solid var(--line); }
+.toast[hidden] { display: none; }
+@media (max-width: 760px) { .bk-fields { grid-template-columns: 1fr; } .stream, .desk-head { padding-left: var(--s4); padding-right: var(--s4); } }

@@ -1,0 +1,11 @@
+{# Renders the Block Kit subset the cards use: header, section (text/fields), context, divider, actions. #}
+{% macro blocks(list, msg, md) -%}
+{% for b in list %}
+{%- if b.type == "header" %}<div class="bk-header">{{ b.text.text }}</div>
+{%- elif b.type == "section" %}<div class="bk-section">{% if b.text %}<div class="bk-text">{{ md(b.text.text) }}</div>{% endif %}{% if b.fields %}<div class="bk-fields">{% for f in b.fields %}<div>{{ md(f.text) }}</div>{% endfor %}</div>{% endif %}</div>
+{%- elif b.type == "context" %}<div class="bk-context{% if b.block_id and b.block_id.startswith('outcome:') %} bk-outcome {{ b.block_id.split(':')[1] }}{% endif %}">{% for e in b.elements %}<span>{{ md(e.text) }}</span>{% endfor %}</div>
+{%- elif b.type == "divider" %}<hr class="bk-divider">
+{%- elif b.type == "actions" %}<div class="bk-actions">{% for e in b.elements %}<button type="button" class="btn {{ 'primary' if e.style == 'primary' else 'danger' if e.style == 'danger' else '' }}" data-action="{{ e.action_id }}" data-value="{{ e.value }}" data-ts="{{ msg.ts }}"{% if e.confirm %} data-confirm-title="{{ e.confirm.title.text }}" data-confirm-text="{{ e.confirm.text.text }}" data-confirm-ok="{{ e.confirm.confirm.text }}"{% endif %}>{{ e.text.text }}</button>{% endfor %}</div>
+{%- endif %}
+{% endfor %}
+{%- endmacro %}

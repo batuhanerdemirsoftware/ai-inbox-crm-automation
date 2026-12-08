@@ -1,0 +1,421 @@
+{
+  "id": "wfSheetImport001",
+  "name": "Contacts · Spreadsheet import",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "contacts-import",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "0fa3a480-b08e-53c4-9e03-fade3e83eb73",
+      "name": "File posted",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "webhookToken0001",
+          "name": "Inbound webhook token"
+        }
+      },
+      "webhookId": "d10a0fae-dd1e-5bb6-9eb3-48bed32fb3ad"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "62d2b354-bb2a-5a79-a6ce-01dfd25308d8",
+              "leftValue": "={{ $('File posted').first().binary.file.fileName.toLowerCase() }}",
+              "rightValue": ".xlsx",
+              "operator": {
+                "type": "string",
+                "operation": "endsWith"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "9c47957b-45b7-508c-b896-b6ee7a5b872d",
+      "name": "Excel file?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        240,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "binaryPropertyName": "file",
+        "options": {}
+      },
+      "id": "37c2fd7c-2a12-517e-90c9-337f63b0a6a8",
+      "name": "Read XLSX",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "csv",
+        "binaryPropertyName": "file",
+        "options": {}
+      },
+      "id": "b197118a-6778-5c0e-a7e6-39a3ba15e9a7",
+      "name": "Read CSV",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        480,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://ops:8000/v1/config",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "501eca55-8285-552f-9df4-ad8a1828a156",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/imports/validate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { filename: $('File posted').first().binary.file.fileName, rows: ($('Read CSV').isExecuted ? $('Read CSV') : $('Read XLSX')).all().map(i => i.json) } }}"
+      },
+      "id": "db894441-6055-5e8f-9d88-6efb1d9d3879",
+      "name": "Validate rows",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { import_id: $json.import_id, total: $json.total, valid: $json.valid.length, invalid: $json.invalid, warnings: $json.warnings } }}",
+        "options": {}
+      },
+      "id": "025f2bdf-f34e-5983-9ae2-758b8c63a162",
+      "name": "Respond with validation report",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Load settings').first().json.chat_base_url }}/chat.postMessage",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "slackApi",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { channel: $('Validate rows').first().json.channel, text: $('Validate rows').first().json.text, blocks: $('Validate rows').first().json.blocks } }}"
+      },
+      "id": "65d3ce0f-5615-5456-83a8-2ff62ca8f008",
+      "name": "Summary to #ops-alerts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        200
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slackMock0000001",
+          "name": "Slack (mock chat)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "valid",
+        "options": {}
+      },
+      "id": "9010caab-9fd4-5779-be3d-2c10edbefa51",
+      "name": "One item per valid row",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ ({ crm_base_url: $('Load settings').first().json.crm_base_url, contact: $json.contact, company: $json.company }) }}",
+        "options": {}
+      },
+      "id": "5ea95284-f5f7-5df0-980a-34601a245541",
+      "name": "Prepare CRM records",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1440,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "wfCrmUpsert00001"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "6e14217f-384d-5014-88f0-78e68751aee1",
+      "name": "Upsert contact & company",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1680,
+        400
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops:8000/v1/imports/finish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { import_id: $('Validate rows').first().json.import_id, imported: $input.all().filter(i => i.json.contact_id).length, failed: $input.all().filter(i => !i.json.contact_id).length } }}"
+      },
+      "id": "86e9d6c3-84fd-5634-8ee7-40e1dfe987cd",
+      "name": "Record result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000,
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "File posted": {
+      "main": [
+        [
+          {
+            "node": "Excel file?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Excel file?": {
+      "main": [
+        [
+          {
+            "node": "Read XLSX",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read XLSX": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read CSV": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Validate rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate rows": {
+      "main": [
+        [
+          {
+            "node": "Respond with validation report",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Summary to #ops-alerts",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "One item per valid row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per valid row": {
+      "main": [
+        [
+          {
+            "node": "Prepare CRM records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare CRM records": {
+      "main": [
+        [
+          {
+            "node": "Upsert contact & company",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert contact & company": {
+      "main": [
+        [
+          {
+            "node": "Record result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "wfErrorHandler01"
+  },
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "description": "POST a CSV or XLSX file (field `file`) with the webhook token. Rows are validated first; only valid rows are written, rejected rows are reported with the reason.",
+    "labels": [
+      "crm",
+      "intake"
+    ],
+    "manualActivation": false,
+    "publishOrder": 6
+  }
+}

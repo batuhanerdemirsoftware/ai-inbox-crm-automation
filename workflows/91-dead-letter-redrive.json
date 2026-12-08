@@ -1,0 +1,168 @@
+{
+  "id": "wfRedrive0000001",
+  "name": "Ops · Re-drive dead letters",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "d87f81fd-bc1d-54c6-a0d0-55259ca22fe4",
+      "name": "Every minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://ops:8000/v1/dead-letters/due",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "22400a61-e2d2-56d9-8d56-38831cb9fa68",
+      "name": "Due e-mails",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "opsApiToken00001",
+          "name": "Ops API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "items",
+        "options": {}
+      },
+      "id": "bfc633d9-afb6-5be8-b7f3-9adffb982021",
+      "name": "One item per e-mail",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ ({ email: $json.email }) }}",
+        "options": {}
+      },
+      "id": "5d42b92f-aa44-543c-a9d1-393eb29445c0",
+      "name": "E-mail payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        720,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "wfProcessEmail01"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "22a597d5-98cd-5d9f-90df-3f28a310c6c4",
+      "name": "Process e-mail again",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Every minute": {
+      "main": [
+        [
+          {
+            "node": "Due e-mails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Due e-mails": {
+      "main": [
+        [
+          {
+            "node": "One item per e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per e-mail": {
+      "main": [
+        [
+          {
+            "node": "E-mail payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "E-mail payload": {
+      "main": [
+        [
+          {
+            "node": "Process e-mail again",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "wfErrorHandler01"
+  },
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "description": "Every minute: dead-lettered e-mails whose backoff has elapsed go through Process e-mail again (idempotent: CRM upserts, send-once lock).",
+    "labels": [
+      "ops"
+    ],
+    "manualActivation": false,
+    "publishOrder": 7
+  }
+}

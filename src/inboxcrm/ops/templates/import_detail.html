@@ -1,0 +1,19 @@
+{% extends "_layout.html" %}
+{% block title %}Import #{{ imp.id }}{% endblock %}
+{% block main %}
+<div class="page-head"><div><div class="eyebrow"><a href="/imports">Imports</a> · #{{ imp.id }}</div><h1>{{ imp.filename }}</h1>
+<p>{{ imp.total }} rows: {{ imp.valid }} valid, {{ imp.invalid }} rejected. Result: <strong>{{ imp.status }}</strong>.</p></div></div>
+{% for w in imp.report.warnings %}<div class="notice mb-4">{{ icon("alert") }} {{ w }}</div>{% endfor %}
+<div class="grid grid-2">
+<section class="card"><div class="card-head"><h2>Rejected rows</h2><span class="chip bad">{{ imp.invalid }}</span></div>
+{% if imp.report.invalid %}<table class="table"><thead><tr><th class="num">Row</th><th>E-mail</th><th>Why</th></tr></thead><tbody>
+{% for e in imp.report.invalid %}<tr><td class="num">{{ e.row }}</td><td class="mono">{{ e.email or "–" }}</td><td>{{ e.errors|join("; ") }}</td></tr>{% endfor %}
+</tbody></table>{% else %}<div class="empty"><h3>Every row was valid</h3></div>{% endif %}
+</section>
+<section class="card"><div class="card-head"><h2>Imported rows</h2><span class="chip ok">{{ imp.valid }}</span></div>
+<table class="table"><thead><tr><th class="num">Row</th><th>Contact</th><th>Company</th></tr></thead><tbody>
+{% for v in imp.report.valid %}<tr><td class="num">{{ v.row }}</td><td><div class="cell-title">{{ v.contact.firstname or "" }} {{ v.contact.lastname or "" }}</div><div class="cell-sub mono">{{ v.contact.email }}</div></td><td>{{ v.company.name if v.company else "free-mail" }}</td></tr>{% endfor %}
+</tbody></table>
+</section>
+</div>
+{% endblock %}

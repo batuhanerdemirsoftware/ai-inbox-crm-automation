@@ -1,0 +1,296 @@
+name: inbox-crm
+
+x-app: &app
+  build:
+    context: .
+    target: runtime
+  image: inbox-crm:local
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+x-log: &log
+  LOG_FORMAT: ${LOG_FORMAT:-json}
+
+services:
+  db:
+    image: postgres:17.12-alpine3.23@sha256:57a828ad76b719bbed499fc30f71754bbe37d78c8c4c990a1a2096380b8d7ca5
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+      POSTGRES_DB: postgres
+      N8N_DB_PASSWORD: ${N8N_DB_PASSWORD:?}
+      OPS_OWNER_PASSWORD: ${OPS_OWNER_PASSWORD:?}
+      OPS_APP_PASSWORD: ${OPS_APP_PASSWORD:?}
+      CRM_MOCK_DB_PASSWORD: ${CRM_MOCK_DB_PASSWORD:?}
+      CHAT_MOCK_DB_PASSWORD: ${CHAT_MOCK_DB_PASSWORD:?}
+      OPS_EXTRA_DATABASES: ${OPS_EXTRA_DATABASES-ops_test}
+      MOCKS_EXTRA_DATABASES: ${MOCKS_EXTRA_DATABASES-mocks_test}
+    networks: [backend]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/db/init-db.sh:/docker-entrypoint-initdb.d/10-init-db.sh:ro
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]  # entrypoint drops to `postgres`
+    healthcheck:
+      # Over TCP: during first-start initialisation PostgreSQL listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d ops"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  # Schema migrations of the ops database, as the schema owner. Runs once and exits.
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    networks: [backend]
+    environment:
+      MIGRATIONS_DATABASE_URL: postgresql+psycopg://ops_owner:${OPS_OWNER_PASSWORD}@db:5432/ops
+    depends_on:
+      db: {condition: service_healthy}
+
+  # The ops API: triage (masking + LLM), approvals, Slack signature checks, console.
+  ops:
+    <<: *app
+    command: ["uvicorn", "inboxcrm.ops.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    restart: unless-stopped
+    networks: [default, backend]  # default: only for the optional Gemini API
+    environment:
+      <<: *log
+      DATABASE_URL: postgresql+psycopg://ops_app:${OPS_APP_PASSWORD}@db:5432/ops
+      OPS_API_TOKEN: ${OPS_API_TOKEN:?}
+      N8N_WEBHOOK_TOKEN: ${N8N_WEBHOOK_TOKEN:?}
+      N8N_INTERNAL_URL: http://n8n:5678
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:?}
+      SLACK_APPROVER_IDS: ${SLACK_APPROVER_IDS:-}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-smtp}
+      CRM_BASE_URL: ${CRM_BASE_URL:-http://crm-mock:8000}
+      CHAT_BASE_URL: ${CHAT_BASE_URL:-http://chat-mock:8000/api}
+      APPROVAL_CHANNEL: ${APPROVAL_CHANNEL:-C0APPROVALS}
+      ALERTS_CHANNEL: ${ALERTS_CHANNEL:-C0OPSALERTS}
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
+      LLM_DAILY_TOKEN_BUDGET: ${LLM_DAILY_TOKEN_BUDGET:-200000}
+      CONSOLE_USERNAME: ${CONSOLE_USERNAME:-admin}
+      CONSOLE_PASSWORD: ${CONSOLE_PASSWORD:?}
+      SESSION_SECRET: ${SESSION_SECRET:?}
+      REDRIVE_BASE_SECONDS: ${REDRIVE_BASE_SECONDS:-60}
+      REDRIVE_MAX_ATTEMPTS: ${REDRIVE_MAX_ATTEMPTS:-5}
+      PUBLIC_N8N_URL: http://localhost:${N8N_PORT:-5680}
+    ports: ["127.0.0.1:${OPS_PORT:-8300}:8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  # HubSpot-compatible mock CRM (offline demo). Its read-only UI is published to localhost.
+  crm-mock:
+    <<: *app
+    command: ["uvicorn", "inboxcrm.crm_mock.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    restart: unless-stopped
+    networks: [default, backend]  # default: only to publish the UI port
+    ports: ["127.0.0.1:${CRM_PORT:-8301}:8000"]
+    environment:
+      <<: *log
+      DATABASE_URL: postgresql+psycopg://crm_mock:${CRM_MOCK_DB_PASSWORD}@db:5432/mocks
+      CRM_MOCK_TOKEN: ${CRM_MOCK_TOKEN:?}
+      ENABLE_FAULT_INJECTION: ${CRM_FAULT_INJECTION:-false}
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  # Slack-compatible mock chat with the approval desk (offline demo).
+  chat-mock:
+    <<: *app
+    command: ["uvicorn", "inboxcrm.chat_mock.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    restart: unless-stopped
+    networks: [default, backend]  # default: only to publish the UI port
+    ports: ["127.0.0.1:${CHAT_PORT:-8302}:8000"]
+    environment:
+      <<: *log
+      DATABASE_URL: postgresql+psycopg://chat_mock:${CHAT_MOCK_DB_PASSWORD}@db:5432/mocks
+      CHAT_MOCK_TOKEN: ${CHAT_MOCK_TOKEN:?}
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:?}
+      INTERACTIONS_URL: http://ops:8000/slack/interactions
+      PUBLIC_OPS_URL: http://localhost:${OPS_PORT:-8300}
+      PUBLIC_CRM_URL: http://localhost:${CRM_PORT:-8301}
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  # Local mail server + inbox UI (offline demo): receives customer mail and the replies.
+  mailpit:
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    restart: unless-stopped
+    networks: [default, backend]  # default: only to publish the UI port
+    ports: ["127.0.0.1:${MAILPIT_PORT:-8025}:8025"]
+    environment:
+      MP_UI_AUTH: ${MAILPIT_USER:-mailpit}:${MAILPIT_PASSWORD:?}
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+      MP_MAX_MESSAGES: "2000"
+      MP_DISABLE_VERSION_CHECK: "true"
+    read_only: true
+    tmpfs: [/data, /tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # The workflow engine. Imports ./workflows and the demo credentials on first start.
+  n8n:
+    image: n8nio/n8n:3.5.4@sha256:711ef4abc9c40831af146ee4ee462761af299e24b204d05544f1f95acb325da2
+    entrypoint: ["/bootstrap/entrypoint.sh"]
+    restart: unless-stopped
+    networks: [default, backend]  # default: real Gmail/HubSpot/Slack when you switch to them
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: db
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: n8n
+      DB_POSTGRESDB_PASSWORD: ${N8N_DB_PASSWORD:?}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?}
+      N8N_OWNER_EMAIL: ${N8N_OWNER_EMAIL:?}
+      N8N_OWNER_PASSWORD: ${N8N_OWNER_PASSWORD:?}
+      N8N_BOOTSTRAP: ${N8N_BOOTSTRAP:-first-run}
+      # Only for the one-time credential import; unset before n8n starts.
+      OPS_API_TOKEN: ${OPS_API_TOKEN:?}
+      N8N_WEBHOOK_TOKEN: ${N8N_WEBHOOK_TOKEN:?}
+      CRM_MOCK_TOKEN: ${CRM_MOCK_TOKEN:?}
+      CHAT_MOCK_TOKEN: ${CHAT_MOCK_TOKEN:?}
+      MAILPIT_USER: ${MAILPIT_USER:-mailpit}
+      MAILPIT_PASSWORD: ${MAILPIT_PASSWORD:?}
+      # Resume URLs and webhooks are called by the ops service on the internal network.
+      N8N_WEBHOOK_URL: http://n8n:5678/
+      N8N_EDITOR_BASE_URL: http://localhost:${N8N_PORT:-5680}
+      N8N_SECURE_COOKIE: "false"  # plain HTTP on localhost; set true behind HTTPS
+      GENERIC_TIMEZONE: UTC
+      TZ: UTC
+      # Hardening: no environment access from expressions, no code/shell/file nodes.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
+      NODES_EXCLUDE: '["n8n-nodes-base.code","n8n-nodes-base.executeCommand","n8n-nodes-base.ssh","n8n-nodes-base.localFileTrigger","n8n-nodes-base.readWriteFile"]'
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      # Execution data holds e-mail content: keep 7 days only.
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+    volumes:
+      - n8ndata:/home/node/.n8n
+      - ./workflows:/workflows:ro
+      - ./docker/n8n:/bootstrap:ro
+    ports: ["127.0.0.1:${N8N_PORT:-5680}:5678"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    depends_on:
+      db: {condition: service_healthy}
+      ops: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5678/healthz/readiness >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 30s
+
+  # One-off demo commands: `docker compose run --rm demo send-fixtures --demo`
+  demo:
+    <<: *app
+    profiles: [tools]
+    entrypoint: ["inboxcrm"]
+    networks: [backend]
+    environment:
+      SMTP_HOST: mailpit
+      CRM_BASE_URL: http://crm-mock:8000
+      CRM_MOCK_TOKEN: ${CRM_MOCK_TOKEN:?}
+      N8N_WEBHOOK_TOKEN: ${N8N_WEBHOOK_TOKEN:?}
+      IMPORT_WEBHOOK_URL: http://n8n:5678/webhook/contacts-import
+
+  # Screenshots, demo GIF and cover (./scripts/capture_media.sh). Chromium reaches only the
+  # demo services on the internal network.
+  capture:
+    profiles: [media]
+    build: ./capture
+    image: inbox-crm-capture:local
+    networks: [backend]
+    environment:
+      CAPTURE_ALLOWED_HOSTS: ops,chat-mock,crm-mock,mailpit,n8n
+      CONSOLE_USERNAME: ${CONSOLE_USERNAME:-admin}
+      CONSOLE_PASSWORD: ${CONSOLE_PASSWORD:?}
+      N8N_OWNER_EMAIL: ${N8N_OWNER_EMAIL:?}
+      N8N_OWNER_PASSWORD: ${N8N_OWNER_PASSWORD:?}
+      MAILPIT_USER: ${MAILPIT_USER:-mailpit}
+      MAILPIT_PASSWORD: ${MAILPIT_PASSWORD:?}
+      CHAT_MOCK_TOKEN: ${CHAT_MOCK_TOKEN:?}
+      CRM_MOCK_TOKEN: ${CRM_MOCK_TOKEN:?}
+    security_opt: ["no-new-privileges:true"]
+
+  tests:
+    profiles: [test]
+    build:
+      context: .
+      target: dev
+    image: inbox-crm:dev
+    networks: [backend]
+    environment:
+      TEST_OPS_OWNER_URL: postgresql+psycopg://ops_owner:${OPS_OWNER_PASSWORD}@db:5432/ops_test
+      TEST_OPS_APP_URL: postgresql+psycopg://ops_app:${OPS_APP_PASSWORD}@db:5432/ops_test
+      TEST_CRM_URL: postgresql+psycopg://crm_mock:${CRM_MOCK_DB_PASSWORD}@db:5432/mocks_test
+      TEST_CHAT_URL: postgresql+psycopg://chat_mock:${CHAT_MOCK_DB_PASSWORD}@db:5432/mocks_test
+      COVERAGE_FILE: /tmp/.coverage
+    command: ["pytest", "--cov", "--cov-report=term-missing"]
+    depends_on:
+      db: {condition: service_healthy}
+
+  # End-to-end harness against the running stack (`make e2e`).
+  e2e:
+    profiles: [test]
+    image: inbox-crm:dev
+    networks: [backend]
+    environment:
+      E2E: "1"
+      OPS_URL: http://ops:8000
+      CRM_URL: http://crm-mock:8000
+      CHAT_URL: http://chat-mock:8000
+      MAILPIT_URL: http://mailpit:8025
+      N8N_URL: http://n8n:5678
+      SMTP_HOST: mailpit
+      OPS_API_TOKEN: ${OPS_API_TOKEN:?}
+      CRM_MOCK_TOKEN: ${CRM_MOCK_TOKEN:?}
+      CHAT_MOCK_TOKEN: ${CHAT_MOCK_TOKEN:?}
+      MAILPIT_USER: ${MAILPIT_USER:-mailpit}
+      MAILPIT_PASSWORD: ${MAILPIT_PASSWORD:?}
+      N8N_WEBHOOK_TOKEN: ${N8N_WEBHOOK_TOKEN:?}
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:?}
+      E2E_OPS_DB_URL: postgresql+psycopg://ops_app:${OPS_APP_PASSWORD}@db:5432/ops
+    command: ["pytest", "-m", "e2e", "tests/e2e", "-p", "no:cacheprovider"]
+
+networks:
+  backend:
+    internal: true  # no gateway: services only on this network cannot reach the internet
+
+volumes:
+  pgdata:
+  n8ndata:

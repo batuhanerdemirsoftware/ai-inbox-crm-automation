@@ -1,0 +1,154 @@
+{
+  "id": "wfIntakeGmail001",
+  "name": "Inbox · Intake (Gmail)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "labelIds": [
+            "INBOX"
+          ],
+          "readStatus": "unread"
+        },
+        "options": {}
+      },
+      "id": "6119c410-e07e-58fc-a2fa-0cf392e80a4f",
+      "name": "New Gmail message",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "gmailAccount0001",
+          "name": "Gmail account (not connected)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ ({ email: { message_id: ($json.messageId || $json.id).replace(/^<|>$/g, ''), provider_id: $json.id, source: 'gmail', from_email: $json.from.value[0].address, from_name: $json.from.value[0].name || '', to: $json.to?.text || '', subject: $json.subject || '', text: ($json.text || '').slice(0, 50000), received_at: $json.date, attachments: Object.values($binary || {}).map(b => b.fileName).slice(0, 20) } }) }}",
+        "options": {}
+      },
+      "id": "f177ef9d-a54f-5932-82e9-f160e219c75c",
+      "name": "Normalise e-mail",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "wfProcessEmail01"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "31547557-9dc6-5d49-b01c-e7df4efd903f",
+      "name": "Process e-mail",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "markAsRead",
+        "messageId": "={{ $('New Gmail message').item.json.id }}"
+      },
+      "id": "d1b236fd-7462-5dc4-93cd-8d7a3db06f77",
+      "name": "Mark as read",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        200
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "gmailAccount0001",
+          "name": "Gmail account (not connected)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    }
+  ],
+  "connections": {
+    "New Gmail message": {
+      "main": [
+        [
+          {
+            "node": "Normalise e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalise e-mail": {
+      "main": [
+        [
+          {
+            "node": "Process e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process e-mail": {
+      "main": [
+        [
+          {
+            "node": "Mark as read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "wfErrorHandler01"
+  },
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "description": "Real-provider adapter: new unread Gmail messages -> Process e-mail -> mark as read. Add a Gmail OAuth2 credential and activate (docs/CUSTOMIZE.md).",
+    "labels": [
+      "inbox",
+      "intake",
+      "gmail"
+    ],
+    "manualActivation": true,
+    "publishOrder": 10
+  }
+}

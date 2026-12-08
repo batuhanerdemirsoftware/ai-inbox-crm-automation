@@ -1,0 +1,34 @@
+{% extends "_layout.html" %}
+{% block title %}Deals{% endblock %}
+{% block main %}
+<div class="page-head"><div><div class="eyebrow">Pipeline</div><h1>Deals from the inbox</h1><p>Leads found in e-mail become deals, linked to their contact and company. Every e-mail and reply is logged as a note.</p></div>
+<div class="row stats"><span><strong>{{ counts.contacts }}</strong> contacts</span><span><strong>{{ counts.companies }}</strong> companies</span><span><strong>{{ counts.notes }}</strong> activities</span></div></div>
+<div class="kanban">
+{% for key, label, deals in columns %}
+  <section class="lane" aria-labelledby="lane-{{ key }}">
+    <header><h2 id="lane-{{ key }}">{{ label }}</h2><span class="chip">{{ deals|length }}</span></header>
+    {% for d in deals %}
+    {% set cid = contact_ids[d.id][0] if contact_ids[d.id] else None %}{% set coid = company_ids[d.id][0] if company_ids[d.id] else None %}
+    <article class="deal card">
+      <div class="deal-name">{{ d.properties.dealname }}</div>
+      {% if coid and people.get(coid) %}<div class="deal-line">{{ icon("building", 14) }} {{ people[coid].properties.name }}</div>{% endif %}
+      {% if cid and people.get(cid) %}<a class="deal-line" href="/contacts/{{ cid }}">{{ icon("user", 14) }} {{ people[cid].properties.firstname }} {{ people[cid].properties.lastname }}</a>{% endif %}
+      <div class="deal-foot"><span class="amount">{% if d.properties.amount %}{{ "{:,.0f}".format(d.properties.amount|float) }} {{ d.properties.deal_currency_code or "" }}{% else %}no budget yet{% endif %}</span><span class="mono id">#{{ d.id }}</span></div>
+    </article>
+    {% else %}
+    <div class="lane-empty">No deals</div>
+    {% endfor %}
+  </section>
+{% endfor %}
+</div>
+<section class="card mt-5">
+  <div class="card-head"><h2>Latest activity</h2></div>
+  {% if notes %}
+  <ul class="timeline">
+  {% for n in notes %}{% set cid = note_contacts[n.id][0] if note_contacts[n.id] else None %}
+    <li><span class="tl-dot"></span><div><div class="tl-text">{{ n.properties.hs_note_body }}</div><div class="cell-sub">{% if cid and people.get(cid) %}<a href="/contacts/{{ cid }}">{{ people[cid].properties.email }}</a> · {% endif %}{{ n.created_at.strftime("%H:%M:%S") }}</div></div></li>
+  {% endfor %}
+  </ul>
+  {% else %}<div class="empty"><h3>No activity yet</h3><p>Notes appear when e-mails are processed and replies are sent.</p></div>{% endif %}
+</section>
+{% endblock %}

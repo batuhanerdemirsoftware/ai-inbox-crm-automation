@@ -1,0 +1,46 @@
+{% extends "_shell.html" %}
+{% block product %}Approval Desk{% endblock %}
+{% block title %}#{{ channels[channel][0] }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/desk.css">{% endblock %}
+{% block brand %}
+<div class="brand"><span class="brand-mark">{{ icon("check", 20) }}</span><span>Approval Desk<small>Slack-compatible mock</small></span></div>
+{% endblock %}
+{% block nav %}
+<div class="nav-label">Channels</div>
+{% for cid, (name, topic) in channels.items() %}
+<a href="/channels/{{ cid }}?as_user={{ as_user }}" {% if cid == channel %}aria-current="page"{% endif %}>{{ icon("hash", 16) }} {{ name }}{% if counts.get(cid) %}<span class="count count-muted">{{ counts.get(cid) }}</span>{% endif %}</a>
+{% endfor %}
+<div class="nav-label">Elsewhere</div>
+<a href="{{ ops_url }}" rel="noopener">{{ icon("inbox", 16) }} Ops console</a>
+<a href="{{ crm_url }}" rel="noopener">{{ icon("board", 16) }} CRM (mock)</a>
+{% endblock %}
+{% block railfoot %}
+<label class="as-user" for="as-user">Signed in as</label>
+<select id="as-user" class="input as-user-select">
+{% for uid, (name, role) in users.items() %}<option value="{{ uid }}" {% if uid == as_user %}selected{% endif %}>{{ name }} · {{ role }}</option>{% endfor %}
+</select>
+<p>This page stands in for Slack in the offline demo. Clicks are signed and sent like Slack sends them.</p>
+{% endblock %}
+{% block main %}
+<div class="desk" data-channel="{{ channel }}" data-user="{{ as_user }}">
+  <header class="desk-head">
+    <div><h1>{{ icon("hash", 22) }}{{ channels[channel][0] }}</h1><p>{{ channels[channel][1] }}</p></div>
+    <div class="live" role="status"><span class="dot"></span> Live</div>
+  </header>
+  <section id="stream" class="stream" aria-live="polite" aria-label="Messages">
+    {% include "_messages.html" %}
+  </section>
+</div>
+<div id="dialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+  <div class="dialog-card card">
+    <div class="card-head"><h2 id="dialog-title">Edit reply</h2><button type="button" class="btn small" data-close aria-label="Close">{{ icon("x", 14) }}</button></div>
+    <div class="card-pad stack">
+      <p id="dialog-text" class="muted"></p>
+      <textarea id="dialog-input" class="input" aria-label="Reply"></textarea>
+    </div>
+    <div class="dialog-foot"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="dialog-ok">Send</button></div>
+  </div>
+</div>
+<div id="toast" class="toast" hidden role="status"></div>
+{% endblock %}
+{% block scripts %}<script src="/static/desk.js" defer></script>{% endblock %}

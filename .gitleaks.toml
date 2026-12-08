@@ -1,0 +1,16 @@
+# Default gitleaks rules, plus the explicit, documented exceptions of this repo.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Placeholder credentials that are not secrets"
+regexes = [
+  '''change-me-[a-z0-9-]+''',
+  '''Change-me-n8n-1''',
+  '''ci-only-[a-z-]+''',
+  '''test-[a-z-]+-(token|secret)''',
+]
+
+[[allowlists]]
+description = "Slack's published signature test vector (docs example, tests/unit/test_slack.py)"
+regexes = ['''8f742231b10e8888abcd99yyyzzz85a5''']

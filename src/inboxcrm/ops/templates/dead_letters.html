@@ -1,0 +1,28 @@
+{% extends "_layout.html" %}
+{% block title %}Dead letters{% endblock %}
+{% block main %}
+<div class="page-head"><div><div class="eyebrow">Error workflow</div><h1>Dead letters</h1>
+<p>Every failed execution lands here. Failed e-mails are re-driven with exponential backoff; after the last attempt, or if a reply may already have gone out, a person decides.</p></div></div>
+<section class="card">
+{% if rows %}
+<table class="table">
+  <thead><tr><th>#</th><th>Workflow / node</th><th>Error</th><th>Status</th><th class="num">Attempts</th><th>Next retry</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td class="mono">{{ r.id }}</td>
+    <td><div class="cell-title">{{ r.workflow }}</div><div class="cell-sub">{{ r.node or "–" }}{% if r.message_id %} · <span class="mono">{{ r.message_id }}</span>{% endif %}</div></td>
+    <td class="cell-sub truncate w-340" title="{{ r.error }}">{{ r.error }}</td>
+    <td><span class="chip {{ chip.get(r.status, '') }}">{{ r.status }}</span></td>
+    <td class="num">{{ r.attempts }}</td>
+    <td class="cell-sub mono">{{ r.next_attempt_at.strftime("%H:%M:%S") if r.next_attempt_at and r.status == "pending" else "–" }}</td>
+    <td>{% if r.message_id and r.status in ("pending", "abandoned") %}<form method="post" action="/dead-letters/{{ r.id }}/retry"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small" type="submit">{{ icon("undo", 14) }} Retry now</button></form>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="empty">{{ icon("check", 40) }}<h3>No failures</h3><p>When a workflow fails, the error workflow records it here and posts an alert to #ops-alerts.</p></div>
+{% endif %}
+</section>
+{% endblock %}

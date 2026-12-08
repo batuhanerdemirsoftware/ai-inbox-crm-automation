@@ -1,0 +1,12 @@
+{% extends "_shell.html" %}
+{% block product %}Mock CRM{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/crm.css">{% endblock %}
+{% block brand %}
+<div class="brand"><span class="brand-mark">{{ icon("building", 20) }}</span><span>Mock CRM<small>HubSpot-compatible API</small></span></div>
+{% endblock %}
+{% block nav %}
+<div class="nav-label">Records</div>
+<a href="/" {% if page == "board" %}aria-current="page"{% endif %}>{{ icon("board") }} Deals<span class="count count-muted">{{ counts.deals }}</span></a>
+<a href="/contacts" {% if page == "contacts" %}aria-current="page"{% endif %}>{{ icon("user") }} Contacts<span class="count count-muted">{{ counts.contacts }}</span></a>
+{% endblock %}
+{% block railfoot %}<p>Stand-in for HubSpot in the offline demo: the workflows call it with HubSpot's own paths and bodies. Read-only view.</p>{% endblock %}

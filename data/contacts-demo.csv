@@ -1,0 +1,9 @@
+Email,First Name,Last Name,Company,Website,Phone,Job Title
+amara.okafor@lumen-genomics.example,Amara,Okafor,Lumen Genomics (fictional),https://www.lumen-genomics.example,+44 20 5550 1290,Lab Manager
+r.havel@vltava-labs.example,Radek,Havel,Vltava Labs (fictional),vltava-labs.example,+420 2 5550 4412,Procurement Manager
+chen.wei@mail.example,Wei,Chen,,,,Postdoctoral Researcher
+not-an-email,Broken,Row,Nowhere Inc (fictional),,,
+amara.okafor@lumen-genomics.example,Amara,Okafor,Lumen Genomics (fictional),,,
+eva.lind@norrsken-bio.example,Eva,Lind,"=HYPERLINK(""http://evil.example"")",norrsken-bio.example,,Head of Research
+jo.marsh@marsh-instruments.example,Jo,Marsh,Marsh Instruments (fictional),marsh-instruments.example,12,QA Manager
+sanne.vos@polder-diagnostics.example,Sanne,Vos,Polder Diagnostics (fictional),polder-diagnostics.example,+31 20 555 0173,Operations Manager
